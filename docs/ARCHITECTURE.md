@@ -36,7 +36,10 @@
 5. 生成（`src/generate.mjs`）：一笔独立请求（system 要求只输出一句可直接发送的话），
    长度受 `maxHintChars`，超时 `timeoutMs`；路由默认跟随会话最近一次请求的 `{ provider, model }`。
 6. 响应：`200 { hint }` / `204`（没有建议）/ `4xx`（拒绝：来源不对、会话不存在）。
-7. 渲染：建议条出现（`aria-live="polite"`）；用户开始打字 / 切换会话 / 采纳 → 消失。
+   带 `stream: true` 时改走分块 NDJSON：`src/generate.mjs` 每来一个 chunk 调 `onPartial`，
+   `src/stream.mjs` 清洗 + 约 90ms 节流写一行 `{"hint":"…"}`；结束时写最终句，失败则写 `{"hint":""}` 清空。
+7. 渲染：建议条出现（`aria-live="polite"`，流式时随 chunk 逐段变长 —— 占位组件用
+   `useSyncExternalStore` 订阅 `visible`，只有「无 → 有」才重新选举 chain 条目）；用户开始打字 / 切换会话 / 采纳 → 消失。
    `Esc` 收起（本轮不再出现）；同一轮内打完字删空、或切回会话，用 `sessionId → hint` 的记忆重画，
    不再请求模型（0.2.0）。输入法组合期守卫见 [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) C5。
 8. 采纳：`captureInsertion()` 取当前位置 → `insertText(hint, span)` → 成功则收起建议条并把焦点交回编辑器。

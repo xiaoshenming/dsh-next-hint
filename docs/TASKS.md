@@ -69,6 +69,7 @@
 | S-18 | 预算下调（128→96 token；8000→4000 bytes） | jabingu / Amir | ⬜ |
 | S-19 | 迁到官方 `conversation.input.placeholder` chain 槽（0.3.0+） | #14703 / 0.3.0 release notes | ✅ 0.3.0（AD-0006） |
 | S-20 | 0.3.0 鉴权迁移：用 webserver 传进来的 Peer | 0.3.0 实测 | ✅ 0.2.0 |
+| S-21 | 渐进式灰字：宿主流式 NDJSON + 客户端逐段更新 | 用户提问（Claude 渐进效果） | ✅ 0.4.0 |
 
 ## 阶段 4 · 发布
 

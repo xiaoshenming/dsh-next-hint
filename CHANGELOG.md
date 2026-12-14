@@ -3,6 +3,26 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- **Progressive hint text.** The browser sends `stream: true` and the host answers with chunked
+  NDJSON (`{"hint":"..."}` lines, ~90ms throttle) while the auxiliary call is still assembling:
+  `src/generate.mjs` calls `onPartial` after every chunk (via `BlockAssembler.blocks()`),
+  `src/stream.mjs` cleans and writes. The placeholder component subscribes to the `visible` store
+  with `useSyncExternalStore`, so the grey line grows in place without re-registering the slot entry
+  for every update — only the empty → non-empty transition re-elects the chain entry.
+- `HintRequest` accepts an optional boolean `stream`; requests without it keep the JSON response.
+- A final `{"hint":""}` clears a partial hint when the stream ends without a usable answer; a hint
+  is remembered for cache/restore only after the stream confirms it.
+
+### Tests
+
+- 73 green: NDJSON writer (throttle, final, clear), host streaming route + invalid flag,
+  client streaming consume (chunk edges + a trailing line without newline), Esc during a stream
+  aborts later chunks, live-store rendering in `PlaceholderHint`.
+
 ## [0.3.1] - 2026-12-14
 
 ### Fixed

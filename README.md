@@ -111,7 +111,9 @@ Deliberate choices:
 - **Decide in the browser, generate in the host.** Only the browser knows whether
   the draft is empty, whether you are typing, and which session is on screen;
   asking the host to guess gets it wrong twice.
-- **One request/response.** No SSE, no long-lived connections, no server-side
+- **One request/response.** With `stream` it is one request whose body is chunked NDJSON: the host
+  writes a cleaned line per chunk (~90ms throttle) and the ghost grows in place, settled by the final
+  line — no second connection, no polling. No SSE, no long-lived connections, no server-side
   cache. Cancelling is `AbortController.abort()`.
 - **Official slots all the way down.** The engine hangs off a hidden anchor in
   `conversation.composer.dock`; the ghost itself is an entry in the composer's
