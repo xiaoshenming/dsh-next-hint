@@ -102,9 +102,9 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 - **判定在浏览器，生成在宿主。** 「草稿空不空、人是不是正在打字、现在看的是哪个会话」只有浏览器知道；
   让宿主去猜只会猜错两遍。
 - **一次请求-响应，没有 SSE、没有长连接、没有服务端缓存。** 取消就是 `AbortController.abort()`。
-- **UI 走官方槽位 `conversation.composer.dock`**，灰字节点自己画（DSH 0.3.0 起官方有了
-  `conversation.input.placeholder` chain 槽，计划下一版迁移，见 TASKS S-19）。
-  卸载时 DOM、监听器、在飞请求一起还回去。
+- **全程走官方槽位。** 引擎挂在 `conversation.composer.dock` 的隐藏锚点上；灰字本身是
+  composer 的 `conversation.input.placeholder` chain 槽的一个条目（`select(owner)` → `{ text }`），
+  由 composer 自己在空输入框的占位区画出来。卸载时条目、监听器、在飞请求一起还回去。
 - **辅助请求跟会话标题插件同一套路**：独立 system instruction、独立超时、最低推理档，
   失败不影响主对话。
 
@@ -125,14 +125,13 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 
 ## 兼容性
 
-- 实测环境：**DSH Desktop `0.2.1-rc.2`（Windows）** 与同版本的 **web profile（macOS）**。宿主半边依赖 `ctx.llm` / `ctx.sessions` /
-  `ctx.webServer.register`；浏览器半边依赖 `conversation.composer.dock` 槽位与输入框 facade。
+- 要求 **DSH >= `0.3.0-rc.1`**：灰字走官方 `conversation.input.placeholder` chain 槽（AD-0006）。
+  宿主半边依赖 `ctx.llm` / `ctx.sessions` / `ctx.webServer.register` 与 webserver 传入的 Peer；
+  浏览器半边依赖 `conversation.composer.dock`（引擎锚点）、输入框 facade、`[data-composer-composing]` 与那个 placeholder 槽。
 - 对已安装的 **`0.3.0-rc.1`** 做过发行版扫描（`app.asar`）+ 隔离 web 宿主实测：
   接缝都还在，而且修掉了 0.3.0 的鉴权变化（webserver 现在直接把已鉴权的 Peer 传给 handler）。
   实测：无 cookie → 401；带 cookie + 假 session → 404；空 sessionId → 400。
-  0.3.0-rc.1 新增官方 `conversation.input.placeholder` 槽（空输入框 inline hint），计划下一版迁移（TASKS S-19）。
-- 版本仍是 `0.x`：上游一旦改这些缝，灰字可能先坏。灰字定位依赖编辑器 DOM 的
-  `[data-input-scroll]` 结构，找不到锚点时会安静地不出。
+- 版本仍是 `0.x`：上游一旦改这些缝，灰字可能先坏 —— 槽位或锚点找不到时会安静地不出。
 - 远端（非 loopback）来源会被路由直接拒绝。
 - 官方哪天内置了这能力，本插件可以干净停用 —— 我们不假设「只有我能写输入框」。
 

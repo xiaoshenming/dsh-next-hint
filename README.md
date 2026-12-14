@@ -113,10 +113,11 @@ Deliberate choices:
   asking the host to guess gets it wrong twice.
 - **One request/response.** No SSE, no long-lived connections, no server-side
   cache. Cancelling is `AbortController.abort()`.
-- **Official slot, own pixels.** The component mounts in
-  `conversation.composer.dock`; the ghost node is ours because the host exposes
-  no inline-hint write path. Unmounting removes the node, the listeners, and the
-  in-flight request.
+- **Official slots all the way down.** The engine hangs off a hidden anchor in
+  `conversation.composer.dock`; the ghost itself is an entry in the composer's
+  `conversation.input.placeholder` chain slot (`select(owner)` → `{ text }`), so the
+  composer draws it in its own empty-editor placeholder. Unmounting removes the
+  entries, the listeners, and the in-flight request.
 - **The auxiliary call follows the session-title recipe**: its own system
   instruction, its own timeout, the cheapest reasoning level, and a failure that
   cannot touch the main conversation.
@@ -142,18 +143,17 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
 
 ## Compatibility
 
-- Measured on **DSH Desktop `0.2.1-rc.2` (Windows)** and the same version's **web profile (macOS)**. The host half needs
-  `ctx.llm`, `ctx.sessions`, and `ctx.webServer.register`; the browser half needs
-  the `conversation.composer.dock` slot and the composer input facade.
-- Re-checked against the installed **`0.3.0-rc.1`** build (`app.asar`) and live on an isolated
-  web host: every seam still exists, and the 0.3.0 admission change is handled (the webserver
-  now passes the admitted Peer to the handler). Live checks: no cookie -> 401, cookie + bogus
-  session -> 404, empty session id -> 400. `0.3.0-rc.1` also adds the official
-  `conversation.input.placeholder` chain slot for inline hints in an empty composer; adopting
-  it is next (TASKS S-19).
-- Still `0.x`: if upstream moves those seams, the ghost breaks first. Its position
-  relies on the editor's `[data-input-scroll]` structure; a missing anchor means
-  no ghost, silently.
+- Requires **DSH >= `0.3.0-rc.1`**: the ghost renders through the official
+  `conversation.input.placeholder` chain slot (AD-0006). The host half needs `ctx.llm`,
+  `ctx.sessions`, `ctx.webServer.register` and the webserver's admitted Peer; the browser
+  half needs `conversation.composer.dock` (engine anchor), the composer input facade,
+  `[data-composer-composing]` and that placeholder slot.
+- Verified against the installed **`0.3.0-rc.1`** build (`app.asar`) and live on an isolated
+  web host: all seams present, the 0.3.0 admission change is handled (the webserver passes
+  the admitted Peer to the handler). Live checks: no cookie -> 401, cookie + bogus session
+  -> 404, empty session id -> 400.
+- Still `0.x`: if upstream moves those seams, the ghost breaks first — a missing slot or
+  anchor means no ghost, silently.
 - Requests from outside loopback are refused by the route.
 - If DSH ships this natively, this plugin can be disabled cleanly — nothing here
   assumes it is the only writer of the composer.

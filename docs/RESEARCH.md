@@ -341,7 +341,7 @@ input.insertReference(quoteChip, { start, end, draftRev });
 `owner` 是 `{ sessionId }`。渲染条件 `draft === '' && attachments.length === 0 && !claimActive`，
 走 `renderSlotChain("conversation.input.placeholder", { sessionId: placeholderSessionId }, { fallback: placeholderText })`。
 组件拿到的标准 props 有 `sessionId` / `useInput` / `inputActions` / `useSessionStatus` 等。
-—— 这就是「不改草稿、在空输入框里显示会话级 inline hint」的官方写法；下一步把我们画 DOM 的 ghost 迁过去。
+—— 这就是「不改草稿、在空输入框里显示会话级 inline hint」的官方写法；**0.3.0 已采用**（AD-0006）。
 
 ## 5. 外部调研
 

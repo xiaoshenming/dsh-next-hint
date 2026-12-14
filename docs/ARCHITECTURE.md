@@ -57,7 +57,7 @@
 | --- | --- |
 | 结算判定 | `session.running` + `input.state` 快照；判定不通过就不发请求 |
 | 会话绑定 | 只对「当前可见会话」请求与渲染（槽位把 `sessionId` 注进来） |
-| 建议条 | 位置见 `5；不抢焦点、不改变输入卡片高度 |
+| 灰字 | 官方 chain 槽 `conversation.input.placeholder`：`select` 只读 `visible` Map，见 `5 / AD-0006；不抢焦点、不改输入卡高度 |
 | 采纳 | `captureInsertion()` → `insertText()`；`draftRev` 失效就静默放弃（用户已经在打字了） |
 | 取消 | 用户开始打字 / 切会话 / 停用插件 → `AbortController.abort()` |
 | 记忆 | 成功画出的提示按 `sessionId` 记住；清空草稿或切回会话时直接重画；新一轮开始即删除 |
@@ -74,8 +74,9 @@
 | D. `conversation.input.activity`（single） | 官方槽位 | 只有一个控件的位置，装不下一句话 | 备选 |
 | E. `conversation.composer`（chain） | 完全自控 | 临时接管整个输入框，代价过大 | 不用 |
 
-补充事实：输入框自带行内 ghost 机制 `.input p:last-child:after{content:var(--dsh-composer-hint)}`，
-但只有「已认领的 `/命令`」能设置该变量，官方无写入口 —— 上游一旦开放，M2 立即改用官方 API。
+> 2026-12-14（[AD-0006](adr/0006-official-placeholder-slot.md)）：上游在 0.3.0-rc.1 开放了官方行内 hint 槽
+> `conversation.input.placeholder`（chain / session）。灰字已改由它渲染（`select(owner)` → `matched`），
+> 不再画 DOM、不再隐藏 `[data-composer-placeholder]`；`conversation.composer.dock` 只留作引擎锚点。
 
 ## 6. 输入框 facade（已核实签名）
 

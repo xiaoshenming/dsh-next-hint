@@ -3,6 +3,28 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.3.0] - 2026-12-14
+
+### Changed
+
+- The ghost now renders through the **official composer chain slot**
+  `conversation.input.placeholder` (DSH >= 0.3.0-rc.1) instead of injecting an
+  absolutely-positioned node. The entry's `select(owner)` returns `{ text }` for the
+  session that has a hint and `null` otherwise; the composer renders it in the built-in
+  placeholder and falls back to its own prompt when no entry matches. The plugin no
+  longer paints DOM, no longer hides `[data-composer-placeholder]`, and the visible hint
+  supplies the textbox's accessible name.
+- The chain `select` runs per render, so every show/hide re-registers the entry
+  (dispose + register) to bump the slot version; the outlet's own subscription then
+  re-runs the election. No DOM node is written outside React.
+- `dsh.engines.dsh` is now `>=0.3.0-rc.1` (older hosts do not declare that slot).
+
+### Tests
+
+- 61 tests green: engine behaviour now asserts the published `visible` map instead of
+  DOM children; new `tests/client/placeholder.test.mjs` pins the chain registration,
+  the `select()` contract and the rendered ghost markup.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

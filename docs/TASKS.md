@@ -67,7 +67,7 @@
 | S-16 | 用量 / 费用统计 | jabingu 0.1.x | ⬜ |
 | S-17 | 单一 draft 真值重构 | honlnk #6313 | ⬜ |
 | S-18 | 预算下调（128→96 token；8000→4000 bytes） | jabingu / Amir | ⬜ |
-| S-19 | 迁到官方 `conversation.input.placeholder` chain 槽（0.3.0+） | #14703 / 0.3.0 release notes | ⬜ 下一轮 |
+| S-19 | 迁到官方 `conversation.input.placeholder` chain 槽（0.3.0+） | #14703 / 0.3.0 release notes | ✅ 0.3.0（AD-0006） |
 | S-20 | 0.3.0 鉴权迁移：用 webserver 传进来的 Peer | 0.3.0 实测 | ✅ 0.2.0 |
 
 ## 阶段 4 · 发布
