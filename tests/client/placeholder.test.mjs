@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useRef: () => ({ current: null }), useEffect: () => undefined };
+const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useRef: () => ({ current: null }), useEffect: () => undefined, useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot() };
 
 async function loadBundle() {
   const captured = [];
@@ -71,15 +71,20 @@ test("publishing a hint re-registers the chain entry so the slot re-runs select"
   mod.__internals.visible.clear();
 });
 
-test("the placeholder component renders the ghost and the Tab key hint", async () => {
+test("the placeholder component renders the visible text and the Tab key hint", async () => {
   const mod = await loadBundle();
   const t = (key) => "T:" + key;
-  const element = mod.__internals.PlaceholderHint({ matched: { text: "run the tests" }, t });
+  const { visible } = mod.__internals;
+  assert.equal(mod.__internals.PlaceholderHint({ sessionId: "s1", t }), null, "nothing visible renders nothing");
+  visible.set("s1", "run the tests");
+  const element = mod.__internals.PlaceholderHint({ sessionId: "s1", t });
   assert.equal(element.type, "span");
   assert.equal(element.props["data-next-hint"], "ghost");
   assert.equal(element.props["data-composer-ghost"], "");
   assert.equal(element.children[0], "run the tests");
   assert.equal(element.children[1].props["data-next-hint"], "hint-key");
   assert.equal(element.children[1].children[0], "T:ghost.accept");
-  assert.equal(mod.__internals.PlaceholderHint({ matched: null, t }), null);
+  visible.set("s1", "done");
+  assert.equal(mod.__internals.PlaceholderHint({ sessionId: "s1", t }).children[0], "done", "streamed text is read live");
+  visible.delete("s1");
 });

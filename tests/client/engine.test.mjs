@@ -89,7 +89,7 @@ function makeTurn(initialRunning) {
   return { list, readRunning: (id) => listState.byId[id]?.running, start: () => publish(true), settle: () => publish(false) };
 }
 
-const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useRef: () => ({ current: null }), useEffect: () => undefined };
+const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useRef: () => ({ current: null }), useEffect: () => undefined, useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot() };
 
 async function loadBundle() {
   const captured = [];

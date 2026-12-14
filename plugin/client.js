@@ -19,11 +19,13 @@ window.__ModuleLoader__.load({
     const visible = new Map();
     /** Last suggestion per session: a cleared draft or a return visit costs no model call. */
     const remembered = new Map();
+    const watchers = new Set(); // mounted placeholder re-renders when streamed text grows
     let reelect = null; // re-registers the placeholder entry so its slot re-runs select
-
     function publish() {
       try { reelect?.(); } catch { /* the slot is gone; nothing left to show */ }
     }
+    function subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn); }
+    function notify() { for (const fn of [...watchers]) fn(); }
     /** Did the session just finish a turn? */
     function settled(previous, next) {
       return previous === true && next === false;
@@ -52,8 +54,8 @@ window.__ModuleLoader__.load({
     }
     /** Rendered by the official chain slot while a hint is elected. */
     function PlaceholderHint(props) {
-      const text = props.matched?.text;
-      if (typeof text !== "string" || text === "") return null;
+      const text = React.useSyncExternalStore(subscribe, () => visible.get(props.sessionId) ?? "");
+      if (text === "") return null;
       return React.createElement(
         "span",
         { "data-next-hint": "ghost", "data-composer-ghost": "" },
@@ -64,24 +66,20 @@ window.__ModuleLoader__.load({
     /** One engine per mounted composer: request, publish, accept, clean up. */
     function createEngine(deps) {
       const { sessionId, input, anchor, list, readRunning } = deps;
-      let hint = null;
-      let abort = null;
+      let hint = null, abort = null;
       let running = readRunning(sessionId);
       let epoch = 0; // one request per turn; a missed running edge must not strand it
       let requestedEpoch = -1;
       let dismissed = false; // Esc hides this turn's suggestion until the next turn starts
       let attempts = 0, aborted = false, stopped = false; // one retry after an aborted attempt; never after stop
-
       const snapshot = () => {
         try { return { ...input.state.getSnapshot(), composing: composerOf(anchor())?.composing === true }; }
         catch { return { draft: "", draftRev: -1, phase: "inert" }; }
       };
-
       function mark(state, detail) {
-        // Last decision on the anchor (DevTools) and in the console.
-        const element = anchor();
         const label = detail === undefined ? state : state + ":" + detail;
-        if (element !== null && element !== undefined && element.dataset !== undefined) element.dataset.nextHintState = label;
+        const element = anchor();
+        if (element?.dataset !== undefined) element.dataset.nextHintState = label;
         console.debug("[next-hint] " + label);
       }
       function hide() {
@@ -90,19 +88,44 @@ window.__ModuleLoader__.load({
       }
       function show(text) {
         hint = { text };
-        remembered.set(sessionId, text);
+        if (visible.get(sessionId) === text) return;
+        const first = !visible.has(sessionId);
         visible.set(sessionId, text);
-        mark("shown", String(text.length));
-        publish();
+        if (first) { mark("shown", String(text.length)); publish(); }
+        else notify();
       }
       function accept() {
         if (hint === null) return false;
         if (!requestable(snapshot())) { hide(); return false; }
         const span = input.actions?.captureInsertion?.();
         if (span == null || input.actions?.insertText?.(hint.text, span) !== true) { hide(); return false; }
-        hide();
-        input.focus?.();
+        hide(); input.focus?.();
         return true;
+      }
+      /** Read the chunked NDJSON body: one {"hint": "..."} line per update. */
+      async function consume(reader, controller) {
+        const decoder = new TextDecoder();
+        let buffer = "";
+        const feed = (line) => {
+          let data = null;
+          try { data = JSON.parse(line); } catch { return; }
+          if (data?.hint === "") { hide(); return; }
+          if (typeof data?.hint !== "string") return;
+          if (dismissed || !requestable(snapshot())) { controller.abort(); return; }
+          show(data.hint);
+        };
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (controller.signal.aborted) return;
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          let at;
+          while ((at = buffer.indexOf("\n")) >= 0) {
+            feed(buffer.slice(0, at).trim());
+            buffer = buffer.slice(at + 1);
+          }
+        }
+        if (buffer.trim() !== "") feed(buffer.trim());
       }
       async function request() {
         const controller = new AbortController(); abort?.abort(); abort = controller;
@@ -112,20 +135,24 @@ window.__ModuleLoader__.load({
           await new Promise((resolve) => setTimeout(resolve, SETTLE_DELAY_MS));
           if (controller.signal.aborted) return;
           if (!requestable(snapshot())) return mark("skip", "draft-moved");
-          const response = await fetch(ROUTE_PATH, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ sessionId }),
-            signal: controller.signal,
-          });
+          const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId, stream: true }), signal: controller.signal };
+          const response = await fetch(ROUTE_PATH, init);
           if (controller.signal.aborted) return;
           if (response.status !== 200) {
             const reason = response.headers.get("x-next-hint-reason") ?? "";
             return mark("reply", response.status + (reason === "" ? "" : " " + reason));
           }
+          const reader = response.body?.getReader?.();
+          if (reader !== undefined) {
+            await consume(reader, controller);
+            if (!controller.signal.aborted && hint === null) mark("reply", "empty");
+            if (hint !== null) remembered.set(sessionId, hint.text);
+            return;
+          }
           const data = await response.json();
           if (typeof data?.hint !== "string" || data.hint === "") return mark("reply", "empty");
           if (!requestable(snapshot())) return mark("drop", "draft-moved");
+          remembered.set(sessionId, data.hint);
           show(data.hint);
         } catch (error) {
           if (!controller.signal.aborted) mark("error", String(error?.name ?? error));
@@ -138,44 +165,28 @@ window.__ModuleLoader__.load({
       /** Show the cached suggestion for this session, without asking the model. */
       function restore() {
         if (running !== false || dismissed || hint !== null || abort !== null) return;
-        if (!requestable(snapshot())) return;
-        const cached = remembered.get(sessionId);
-        if (cached !== undefined) show(cached);
+        if (requestable(snapshot()) && remembered.has(sessionId)) show(remembered.get(sessionId));
       }
       /** Ask at most once per turn, and only while the composer is empty. */
       function pump() {
         if (stopped || running !== false || dismissed || hint !== null || abort !== null) return;
-        const state = snapshot();
-        if (!requestable(state)) return;
+        if (!requestable(snapshot())) return;
         const cached = remembered.get(sessionId);
         if (cached !== undefined) return show(cached);
         if (requestedEpoch === epoch && !(aborted && attempts < 2)) return;
-        aborted = false;
-        requestedEpoch = epoch;
-        attempts += 1;
+        aborted = false; requestedEpoch = epoch; attempts += 1;
         void request();
       }
       function onState() {
         const state = snapshot();
         if (hint !== null && !stillValid(state, hint)) hide();
-        if (!requestable(state)) {
-          abort?.abort();
-          abort = null;
-          return;
-        }
+        if (!requestable(state)) { abort?.abort(); abort = null; return; }
         pump();
       }
       function onRunning(next) {
         const previous = running;
         running = next;
-        if (next === true && previous !== true) {
-          epoch += 1;
-          dismissed = false;
-          remembered.delete(sessionId);
-          hide();
-          attempts = 0;
-          aborted = false;
-        }
+        if (next === true && previous !== true) { epoch += 1; dismissed = false; remembered.delete(sessionId); hide(); attempts = 0; aborted = false; }
         if (settled(previous, next)) pump();
       }
       function onKeyDown(event) {
@@ -185,29 +196,20 @@ window.__ModuleLoader__.load({
         if (parts === null || !parts.root.contains(document.activeElement)) return;
         if (event.key === "Escape") {
           if (menuOpen(parts.root)) return;
-          dismissed = true;
-          hide();
+          dismissed = true; hide();
           return;
         }
-        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (menuOpen(parts.root)) return;
-        event.preventDefault();
-        event.stopPropagation();
+        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || menuOpen(parts.root)) return;
+        event.preventDefault(); event.stopPropagation();
         accept();
       }
-      function onCompositionStart() {
-        abort?.abort();
-        abort = null;
-        hide();
-      }
-
+      function onCompositionStart() { abort?.abort(); abort = null; hide(); }
       document.addEventListener("keydown", onKeyDown, true);
       document.addEventListener("compositionstart", onCompositionStart, true);
       const offState = input.state.subscribe?.(onState);
       const offList = list?.subscribe?.(() => onRunning(readRunning(sessionId)));
       if (running === true) remembered.delete(sessionId);
       else restore();
-
       return {
         stop() {
           stopped = true;
@@ -223,7 +225,6 @@ window.__ModuleLoader__.load({
         onRunning,
       };
     }
-
     /** Slot component: one hidden anchor, one engine. */
     function HintHost(props) {
       const { sessionId, input, list, enabled, readRunning } = props;
@@ -235,7 +236,6 @@ window.__ModuleLoader__.load({
       }, [sessionId, input, enabled]);
       return React.createElement("span", { ref: anchorRef, hidden: true, "data-next-hint-anchor": SLOT_ID });
     }
-
     /** Mount the browser half. */
     exports.apply = function apply(ctx, config) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), "next-hint: dictionaries");
@@ -291,10 +291,8 @@ window.__ModuleLoader__.load({
         });
       });
     };
-
     /** Pure helpers, reachable only from node:test (the bundle has no other entry). */
-    exports.__internals = { ROUTE_PATH, NS, settled, requestable, stillValid, composerOf, menuOpen, createEngine, PlaceholderHint, visible, remembered, publish };
-
+    exports.__internals = { ROUTE_PATH, NS, settled, requestable, stillValid, composerOf, menuOpen, createEngine, PlaceholderHint, visible, remembered, publish, subscribe };
     return module.exports;
   },
 });
