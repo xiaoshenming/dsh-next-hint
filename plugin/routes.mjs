@@ -10,6 +10,7 @@ import { MAX_BODY_BYTES, ROUTE_PATH, parseHintRequest } from "../src/contracts/h
 import { buildTranscript } from "../src/context.mjs";
 import { requestHint } from "../src/generate.mjs";
 import { createLedger } from "../src/trigger.mjs";
+import { createHintStream } from "../src/stream.mjs";
 
 /** IPv4 loopback and its IPv4-mapped IPv6 form. */
 const LOOPBACK_V4 = /^127\./u;
@@ -24,7 +25,6 @@ export function isLoopbackAddress(address) {
   const bare = address.startsWith("::ffff:") ? address.slice("::ffff:".length) : address;
   return bare === "::1" || bare === "localhost" || LOOPBACK_V4.test(bare);
 }
-
 /**
  * Accept same-origin browser calls without pinning one spelling of loopback.
  * @param {string | undefined} origin - request `Origin` header.
@@ -46,7 +46,6 @@ export function isAllowedOrigin(origin, expectedPort) {
   const port = parsed.port === "" ? (parsed.protocol === "https:" ? 443 : 80) : Number(parsed.port);
   return port === expectedPort;
 }
-
 /**
  * Answer without a body.
  * @param {import("node:http").ServerResponse} res
@@ -56,7 +55,6 @@ function end(res, status, reason) {
   res.writeHead(status, reason === undefined ? {} : { "x-next-hint-reason": reason });
   res.end();
 }
-
 /**
  * Answer with JSON.
  * @param {import("node:http").ServerResponse} res
@@ -68,7 +66,6 @@ function json(res, status, payload) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(body);
 }
-
 /**
  * Read a bounded request body.
  * @param {import("node:http").IncomingMessage} req
@@ -250,6 +247,7 @@ export function createHintHandler(deps) {
         const workspace = typeof session.cwd === "string" ? session.cwd : "";
         const configuredLocale = config.locale === "zh" || config.locale === "en" ? config.locale : undefined;
         const locale = parsed.request.locale ?? configuredLocale;
+        const stream = createHintStream(res, now, config.maxHintChars, parsed.request.stream === true);
         let result;
         for (let attempt = 1; attempt <= HINT_ATTEMPTS; attempt += 1) {
           result = await requestHint(
@@ -263,6 +261,7 @@ export function createHintHandler(deps) {
               maxOutputTokens: config.maxOutputTokens,
               maxHintChars: config.maxHintChars,
               signal: disconnect.signal,
+              onPartial: stream.partial,
             },
           );
           const retry = !result.ok && result.reason === "empty" && attempt < HINT_ATTEMPTS && !disconnect.signal.aborted;
@@ -270,8 +269,10 @@ export function createHintHandler(deps) {
         }
         if (!result.ok) {
           if (result.reason !== "aborted") logger.warn(`next-hint: no suggestion (${result.reason})`);
+          if (stream.started) { stream.final(""); res.end(); return; }
           return end(res, 204, result.reason);
         }
+        if (stream.started) { stream.final(result.hint); res.end(); return; }
         return json(res, 200, { hint: result.hint });
       } finally {
         res.off?.("close", onClose);

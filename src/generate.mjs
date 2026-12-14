@@ -69,6 +69,7 @@ function leastEffort(controls, model) {
  * @property {number} maxOutputTokens
  * @property {number} maxHintChars
  * @property {AbortSignal} [signal]
+ * @property {(text: string) => void} [onPartial] - best-effort progress while the stream assembles.
  */
 
 /**
@@ -99,18 +100,24 @@ export async function requestHint(deps, options) {
       purpose: "next-hint",
       signal: budget.signal,
     });
-    for await (const chunk of stream) assembler.push(chunk);
+    const textOf = () =>
+      assembler
+        .blocks()
+        .filter((block) => block.type === "text" && typeof block.text === "string")
+        .map((block) => block.text)
+        .join(" ");
+    for await (const chunk of stream) {
+      assembler.push(chunk);
+      if (typeof options.onPartial === "function") {
+        try { options.onPartial(textOf()); } catch { /* partials are best-effort */ }
+      }
+    }
     const finish = assembler.finish;
     const kind = finish === undefined ? "unknown" : finish.kind;
     // A max-tokens cut still carries the first line; a tool call or an error
     // finishes without one, and those stay refused.
     if (kind !== "stop" && kind !== "max-tokens") return { ok: false, reason: `finish-${kind}` };
-    const text = assembler
-      .blocks()
-      .filter((block) => block.type === "text" && typeof block.text === "string")
-      .map((block) => block.text)
-      .join(" ");
-    const hint = cleanHint(text, options.maxHintChars);
+    const hint = cleanHint(textOf(), options.maxHintChars);
     if (hint === "") return { ok: false, reason: kind === "stop" ? "empty" : `finish-${kind}` };
     return { ok: true, hint };
   } catch (error) {

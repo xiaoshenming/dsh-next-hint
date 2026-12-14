@@ -22,13 +22,20 @@ function fakeResponse() {
   const res = {
     status: 0,
     body: undefined,
+    chunks: [],
+    ended: false,
     headersSent: false,
     writeHead(status) {
       res.status = status;
       res.headersSent = true;
     },
+    write(chunk) {
+      res.chunks.push(String(chunk));
+      return true;
+    },
     end(payload) {
       res.body = payload;
+      res.ended = true;
     },
     destroy() {},
   };
@@ -191,6 +198,20 @@ test("answers with the cleaned hint", async () => {
   const res = await call(handler, { body: { sessionId: "s1" } });
   assert.equal(res.status, 200);
   assert.deepEqual(JSON.parse(res.body), { hint: "run the tests" });
+});
+
+test("a requested stream answers with NDJSON hint lines", async () => {
+  const { handler } = harness();
+  const res = await call(handler, { body: { sessionId: "s1", stream: true } });
+  assert.equal(res.status, 200);
+  const lines = res.chunks.join("").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(lines, [{ hint: "run the tests" }]);
+  assert.equal(res.ended, true);
+});
+
+test("a non-boolean stream flag is rejected", async () => {
+  const { handler } = harness();
+  assert.equal((await call(handler, { body: { sessionId: "s1", stream: "yes" } })).status, 400);
 });
 
 test("a missing suggestion is silent, not an error", async () => {

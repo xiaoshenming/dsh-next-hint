@@ -17,6 +17,7 @@ const MAX_SESSION_ID_CHARS = 200;
  * @typedef {object} HintRequest
  * @property {string} sessionId - session the suggestion is for.
  * @property {"zh" | "en" | undefined} [locale] - answer language; undefined follows the session.
+ * @property {boolean} [stream] - ask for incremental NDJSON lines instead of one JSON body.
  */
 
 /**
@@ -33,10 +34,14 @@ const MAX_SESSION_ID_CHARS = 200;
 export function parseHintRequest(value) {
   if (value === null || typeof value !== "object") return { ok: false, reason: "body-not-object" };
   const body = /** @type {Record<string, unknown>} */ (value);
-  const { sessionId, locale } = body;
+  const { sessionId, locale, stream } = body;
   if (typeof sessionId !== "string" || sessionId.length === 0 || sessionId.length > MAX_SESSION_ID_CHARS) {
     return { ok: false, reason: "session-id-invalid" };
   }
   if (locale !== undefined && locale !== "zh" && locale !== "en") return { ok: false, reason: "locale-invalid" };
-  return { ok: true, request: { sessionId, ...(locale === undefined ? {} : { locale }) } };
+  if (stream !== undefined && typeof stream !== "boolean") return { ok: false, reason: "stream-invalid" };
+  return {
+    ok: true,
+    request: { sessionId, ...(locale === undefined ? {} : { locale }), ...(stream === true ? { stream: true } : {}) },
+  };
 }
