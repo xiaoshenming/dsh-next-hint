@@ -100,10 +100,10 @@ function harness({ config = {}, session = fakeSession(), llm, text, finish, conn
   return { handler, warnings };
 }
 
-async function call(handler, options) {
+async function call(handler, options = {}) {
   const req = fakeRequest(options);
   const res = fakeResponse();
-  await handler(req, res);
+  await handler(req, res, options.peer);
   return res;
 }
 
@@ -131,6 +131,33 @@ test("requires an authenticated owner when the host exposes admission", async ()
   assert.equal((await call(harness({ connection: { admit: () => ({ rejection: 401 }) } }).handler)).status, 401);
   assert.equal((await call(harness({ connection: { admit: () => ({ rejection: 403 }) } }).handler)).status, 403);
   assert.equal((await call(harness({ connection: { admit: () => ({ peer: { principal: { kind: "user" } } }) } }).handler)).status, 403);
+});
+
+test("trusts the Peer the 0.3 webserver already admitted", async () => {
+  let admissions = 0;
+  const connection = {
+    admit: () => {
+      admissions += 1;
+      return { peer: { principal: { kind: "owner" } } };
+    },
+  };
+  const { handler } = harness({ connection });
+  const owner = { principal: { kind: "owner" } };
+  assert.equal((await call(handler, { body: { sessionId: "s1" }, peer: owner })).status, 200);
+  assert.equal(admissions, 0, "a webserver-selected Peer is not admitted twice");
+  const user = await call(handler, { body: { sessionId: "s1" }, peer: { principal: { kind: "user" } } });
+  assert.equal(user.status, 403);
+});
+
+test("a throwing admission falls back to a closed door, not a 500", async () => {
+  const connection = {
+    admit: () => {
+      throw new Error("cannot get property \"connection.authentication\" without inject");
+    },
+  };
+  const { handler } = harness({ connection });
+  const res = await call(handler, { body: { sessionId: "s1" } });
+  assert.equal(res.status, 403);
 });
 
 test("same-origin browser requests pass the origin check", async () => {
@@ -215,6 +242,27 @@ test("messages flatten to text samples", () => {
       { role: "unknown", text: "" },
     ],
   );
+});
+
+test("the configured locale applies when the request does not pick one", async () => {
+  let seen;
+  const llm = {
+    prepareCall: async (config) => ({
+      config,
+      stream: (options) => {
+        seen = options.system;
+        return (async function* () {
+          yield { type: "noop" };
+        })();
+      },
+    }),
+  };
+  const { handler } = harness({ config: { locale: "zh" }, llm });
+  assert.equal((await call(handler, { body: { sessionId: "s1" } })).status, 200);
+  assert.match(seen, /Simplified Chinese/u);
+  const explicit = harness({ config: { locale: "zh" }, llm });
+  assert.equal((await call(explicit.handler, { body: { sessionId: "s1", locale: "en" } })).status, 200);
+  assert.match(seen, /English/u);
 });
 
 test("system instruction names the language and the budget", () => {

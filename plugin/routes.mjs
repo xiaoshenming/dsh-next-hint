@@ -192,12 +192,21 @@ export function createHintHandler(deps) {
   const now = deps.now ?? Date.now;
   const ledger = createLedger();
 
-  return async function handle(req, res) {
+  return async function handle(req, res, peer) {
     try {
       if (req.method !== "POST") return end(res, 405);
       if (!isLoopbackAddress(req.socket?.remoteAddress)) return end(res, 403);
-      if (connection !== undefined) {
-        const admission = connection.admit(req);
+      // DSH 0.3+ admits the route in the webserver and passes the selected Peer;
+      // older hosts pass none, so ask Connection directly (fail closed on error).
+      if (peer !== undefined) {
+        if (peer.principal?.kind !== "owner") return end(res, 403);
+      } else if (connection !== undefined) {
+        let admission;
+        try {
+          admission = connection.admit(req);
+        } catch {
+          return end(res, 403);
+        }
         if ("rejection" in admission) return end(res, admission.rejection);
         if (admission.peer?.principal?.kind !== "owner") return end(res, 403);
       }
@@ -238,13 +247,15 @@ export function createHintHandler(deps) {
 
         const route = resolveRoute(session, config);
         const workspace = typeof session.cwd === "string" ? session.cwd : "";
+        const configuredLocale = config.locale === "zh" || config.locale === "en" ? config.locale : undefined;
+        const locale = parsed.request.locale ?? configuredLocale;
         let result;
         for (let attempt = 1; attempt <= HINT_ATTEMPTS; attempt += 1) {
           result = await requestHint(
             { ...llmSeams, prepareCall: llm.prepareCall.bind(llm) },
             {
               route,
-              system: systemInstruction(parsed.request.locale, workspace, config.maxHintChars, attempt),
+              system: systemInstruction(locale, workspace, config.maxHintChars, attempt),
               transcript,
               sessionId: parsed.request.sessionId,
               timeoutMs: config.timeoutMs,
