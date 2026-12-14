@@ -3,6 +3,24 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.3.1] - 2026-12-14
+
+### Fixed
+
+- A hint request cancelled because the draft moved (typing, IME composition) is retried once when the
+  composer becomes empty again in the same turn. Before, a single keystroke-then-delete before the
+  answer landed left the whole turn without a suggestion. The retry costs at most one extra model
+  call per turn and never runs after the engine stops.
+- `resolveRoute` survives a throwing `session.requestContext()` (DSH 0.3 throws when the stored
+  context carries an error) and falls back to the empty route instead of answering 500.
+
+### Verified
+
+- DSH `0.3.0-rc.2` (installed build): seams re-scanned, host half live-probed on an isolated web
+  host — cookie GET -> 405, cookie + bogus session -> 404, no cookie -> 401.
+- 65 tests green (new: retry after abort, the one-retry cap, no retry after stop, throwing
+  requestContext).
+
 ## [0.3.0] - 2026-12-14
 
 ### Changed

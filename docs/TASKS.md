@@ -59,7 +59,7 @@
 | --- | --- | --- | --- |
 | S-9 | owner 鉴权（`connection.admit`，owner principal） | Stijnus 1.2.2 | ✅ 0.1.5 |
 | S-10 | refused insertion 后隐藏 stale ghost | Stijnus 1.2.2 | ✅ 0.1.5 |
-| S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | 🟡 Esc ✅ 0.2.0；组合结束后重试未做（C5） |
+| S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | ✅ Esc 0.2.0；中止后重试一次 0.3.1 |
 | S-12 | 切回会话恢复灰字（按会话缓存） | Amir 0.7.x | ✅ 0.2.0（按 sessionId 记忆；新一轮开始作废） |
 | S-13 | 设置页（schemastery Config → UI） | 三家 | ⬜ |
 | S-14 | npm 发布 + 自定义市场索引 | Stijnus / jabingu | ⬜ |
