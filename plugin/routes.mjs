@@ -140,7 +140,8 @@ export function resolveRoute(session, config) {
   if (config.provider !== undefined && config.model !== undefined) {
     return { provider: config.provider, model: config.model };
   }
-  const context = session?.requestContext?.();
+  let context;
+  try { context = session?.requestContext?.(); } catch { return {}; }
   if (typeof context?.provider === "string" && typeof context?.model === "string") {
     return { provider: context.provider, model: context.model };
   }

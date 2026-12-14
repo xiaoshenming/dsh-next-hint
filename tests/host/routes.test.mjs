@@ -227,6 +227,12 @@ test("route follows the configured pair, then the session's last route", () => {
   assert.deepEqual(resolveRoute(undefined, {}), {});
 });
 
+test("a throwing requestContext degrades to an empty route instead of a 500", () => {
+  const session = { requestContext: () => { throw new Error("context meta failed"); } };
+  assert.deepEqual(resolveRoute(session, {}), {});
+  assert.deepEqual(resolveRoute(session, { provider: "p", model: "m" }), { provider: "p", model: "m" });
+});
+
 test("messages flatten to text samples", () => {
   assert.deepEqual(
     toSamples([
