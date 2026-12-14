@@ -1,5 +1,5 @@
-// Browser half of dsh-next-hint (AD-0004/0005): a zero-height slot component owns
-// the inline ghost. Every failure path is "no ghost", never an error surface.
+// Browser half of dsh-next-hint: a zero-height dock anchor owns the engine, while the
+// ghost itself rides the official composer placeholder chain slot (DSH >= 0.3.0-rc.1).
 window.__ModuleLoader__.load({
   id: "dsh-next-hint",
   factory: (require) => {
@@ -13,10 +13,17 @@ window.__ModuleLoader__.load({
     const SLOT_ID = "next-hint";
     const zh = { "ghost.accept": "Tab 采纳" };
     const en = { "ghost.accept": "Tab to accept" };
+    const KEY_STYLE = { marginLeft: "8px", padding: "0 6px", borderRadius: "6px", border: "1px solid var(--dsw-alias-border-l2)", fontSize: "11px", opacity: "0.8" };
     exports.inject = ["slots", "sessions", "locale"];
+    /** sessionId -> hint text currently on screen; read by the placeholder slot's select. */
+    const visible = new Map();
     /** Last suggestion per session: a cleared draft or a return visit costs no model call. */
     const remembered = new Map();
+    let reelect = null; // re-registers the placeholder entry so its slot re-runs select
 
+    function publish() {
+      try { reelect?.(); } catch { /* the slot is gone; nothing left to show */ }
+    }
     /** Did the session just finish a turn? */
     function settled(previous, next) {
       return previous === true && next === false;
@@ -34,9 +41,7 @@ window.__ModuleLoader__.load({
     function composerOf(anchor) {
       const root = anchor?.closest?.("[data-composer-dock]")?.parentElement ?? null;
       if (root === null) return null;
-      // The scroll wrapper's first child is the positioned box the editor sits in.
-      const grow = root.querySelector("[data-input-scroll]")?.firstElementChild ?? null;
-      return { root, grow, placeholder: root.querySelector("[data-composer-placeholder]"), composing: root.querySelector("[data-composer-composing]") !== null };
+      return { root, composing: root.querySelector("[data-composer-composing]") !== null };
     }
     /** A visible candidate menu owns Tab; the ghost must never steal it. */
     function menuOpen(root) {
@@ -45,53 +50,21 @@ window.__ModuleLoader__.load({
       for (const child of overlay.children) if (child.getBoundingClientRect().height > 0) return true;
       return false;
     }
-    /** Paint the ghost over the composer's first line. */
-    function paintGhost(grow, text, t) {
-      const editable = grow.querySelector("[contenteditable]") ?? grow;
-      const style = getComputedStyle(editable);
-      const node = document.createElement("span");
-      const key = document.createElement("span");
-      node.dataset.nextHint = "ghost";
-      node.dataset.composerGhost = "";
-      node.setAttribute("aria-hidden", "true");
-      node.textContent = text;
-      key.dataset.nextHint = "hint-key";
-      key.textContent = t("ghost.accept");
-      node.appendChild(key);
-      Object.assign(node.style, {
-        position: "absolute",
-        left: style.paddingLeft,
-        top: style.paddingTop,
-        right: "14px",
-        pointerEvents: "none",
-        whiteSpace: "pre",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        color: "var(--dsw-alias-label-caption)",
-        font: style.font,
-        lineHeight: style.lineHeight,
-        opacity: "0",
-        transition: "opacity 120ms ease-out",
-      });
-      Object.assign(key.style, {
-        marginLeft: "8px",
-        padding: "0 6px",
-        borderRadius: "6px",
-        border: "1px solid var(--dsw-alias-border-l2)",
-        fontSize: "11px",
-        opacity: "0.8",
-      });
-      grow.appendChild(node);
-      requestAnimationFrame(() => {
-        node.style.opacity = "1";
-      });
-      return node;
+    /** Rendered by the official chain slot while a hint is elected. */
+    function PlaceholderHint(props) {
+      const text = props.matched?.text;
+      if (typeof text !== "string" || text === "") return null;
+      return React.createElement(
+        "span",
+        { "data-next-hint": "ghost", "data-composer-ghost": "" },
+        text,
+        React.createElement("span", { "data-next-hint": "hint-key", style: KEY_STYLE }, props.t("ghost.accept")),
+      );
     }
-    /** One engine per mounted composer: request, paint, accept, clean up. */
+    /** One engine per mounted composer: request, publish, accept, clean up. */
     function createEngine(deps) {
-      const { sessionId, input, anchor, t, list, readRunning } = deps;
+      const { sessionId, input, anchor, list, readRunning } = deps;
       let hint = null;
-      let node = null;
       let abort = null;
       let running = readRunning(sessionId);
       let epoch = 0; // one request per turn; a missed running edge must not strand it
@@ -99,11 +72,8 @@ window.__ModuleLoader__.load({
       let dismissed = false; // Esc hides this turn's suggestion until the next turn starts
 
       const snapshot = () => {
-        try {
-          return { ...input.state.getSnapshot(), composing: composerOf(anchor())?.composing === true };
-        } catch {
-          return { draft: "", draftRev: -1, phase: "inert" };
-        }
+        try { return { ...input.state.getSnapshot(), composing: composerOf(anchor())?.composing === true }; }
+        catch { return { draft: "", draftRev: -1, phase: "inert" }; }
       };
 
       function mark(state, detail) {
@@ -114,20 +84,15 @@ window.__ModuleLoader__.load({
         console.debug("[next-hint] " + label);
       }
       function hide() {
-        node?.remove();
-        node = null; hint = null;
-        const parts = composerOf(anchor());
-        if (parts?.placeholder) parts.placeholder.style.visibility = "";
+        hint = null;
+        if (visible.delete(sessionId)) publish();
       }
       function show(text) {
-        const parts = composerOf(anchor());
-        if (parts?.grow == null) return;
-        node?.remove();
-        node = paintGhost(parts.grow, text, t);
-        if (parts.placeholder) parts.placeholder.style.visibility = "hidden";
         hint = { text };
         remembered.set(sessionId, text);
+        visible.set(sessionId, text);
         mark("shown", String(text.length));
+        publish();
       }
       function accept() {
         if (hint === null) return false;
@@ -138,6 +103,7 @@ window.__ModuleLoader__.load({
         input.focus?.();
         return true;
       }
+
       async function request() {
         const controller = new AbortController(); abort?.abort(); abort = controller;
         mark("request", sessionId);
@@ -168,6 +134,7 @@ window.__ModuleLoader__.load({
           pump();
         }
       }
+
       /** Show the cached suggestion for this session, without asking the model. */
       function restore() {
         if (running !== false || dismissed || hint !== null || abort !== null) return;
@@ -175,6 +142,7 @@ window.__ModuleLoader__.load({
         const cached = remembered.get(sessionId);
         if (cached !== undefined) show(cached);
       }
+
       /** Ask at most once per turn, and only while the composer is empty. */
       function pump() {
         if (running !== false || dismissed || hint !== null || abort !== null) return;
@@ -186,6 +154,7 @@ window.__ModuleLoader__.load({
         requestedEpoch = epoch;
         void request();
       }
+
       function onState() {
         const state = snapshot();
         if (hint !== null && !stillValid(state, hint)) hide();
@@ -196,6 +165,7 @@ window.__ModuleLoader__.load({
         }
         pump();
       }
+
       function onRunning(next) {
         const previous = running;
         running = next;
@@ -207,6 +177,7 @@ window.__ModuleLoader__.load({
         }
         if (settled(previous, next)) pump();
       }
+
       function onKeyDown(event) {
         if (hint === null || event.isComposing || event.keyCode === 229) return;
         if (event.key !== "Tab" && event.key !== "Escape") return;
@@ -224,11 +195,13 @@ window.__ModuleLoader__.load({
         event.stopPropagation();
         accept();
       }
+
       function onCompositionStart() {
         abort?.abort();
         abort = null;
         hide();
       }
+
       document.addEventListener("keydown", onKeyDown, true);
       document.addEventListener("compositionstart", onCompositionStart, true);
       const offState = input.state.subscribe?.(onState);
@@ -250,17 +223,19 @@ window.__ModuleLoader__.load({
         onRunning,
       };
     }
+
     /** Slot component: one hidden anchor, one engine. */
     function HintHost(props) {
-      const { sessionId, input, list, t, enabled, readRunning } = props;
+      const { sessionId, input, list, enabled, readRunning } = props;
       const anchorRef = React.useRef(null);
       React.useEffect(() => {
         if (enabled === false || input?.state === undefined) return undefined;
-        const engine = createEngine({ sessionId, input, t, list, readRunning, anchor: () => anchorRef.current });
+        const engine = createEngine({ sessionId, input, list, readRunning, anchor: () => anchorRef.current });
         return () => engine.stop();
       }, [sessionId, input, enabled]);
       return React.createElement("span", { ref: anchorRef, hidden: true, "data-next-hint-anchor": SLOT_ID });
     }
+
     /** Mount the browser half. */
     exports.apply = function apply(ctx, config) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), "next-hint: dictionaries");
@@ -288,11 +263,37 @@ window.__ModuleLoader__.load({
             HintHost,
           ),
         );
+        scope.slots.inject("conversation.input.placeholder", () => {
+          let dispose = null;
+          const install = () => {
+            dispose?.();
+            dispose = scope.slots.register(
+              {
+                name: "conversation.input.placeholder",
+                id: SLOT_ID,
+                order: 50,
+                locale: NS,
+                select: (owner) => {
+                  const text = visible.get(owner?.sessionId);
+                  return text === undefined ? null : { text };
+                },
+              },
+              PlaceholderHint,
+            );
+          };
+          reelect = install;
+          install();
+          return () => {
+            if (reelect === install) reelect = null;
+            dispose?.();
+            dispose = null;
+          };
+        });
       });
     };
 
     /** Pure helpers, reachable only from node:test (the bundle has no other entry). */
-    exports.__internals = { ROUTE_PATH, NS, settled, requestable, stillValid, composerOf, menuOpen, createEngine };
+    exports.__internals = { ROUTE_PATH, NS, settled, requestable, stillValid, composerOf, menuOpen, createEngine, PlaceholderHint, visible, remembered, publish };
 
     return module.exports;
   },

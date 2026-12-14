@@ -5,43 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 console.debug = () => {};
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function makeEl() {
-  const el = { dataset: {}, style: {}, children: [], textContent: "" };
-  el.setAttribute = () => {};
-  el.appendChild = (child) => {
-    el.children.push(child);
-    child.parent = el;
-  };
-  el.remove = () => {
-    if (el.parent) el.parent.children = el.parent.children.filter((child) => child !== el);
-  };
-  el.querySelector = () => null;
-  el.contains = (other) => other === el;
-  el.getBoundingClientRect = () => ({ height: 0 });
-  return el;
-}
-
-function makeComposer() {
-  const grow = makeEl();
-  const editable = makeEl();
-  grow.querySelector = (selector) => (selector === "[contenteditable]" ? editable : null);
-  const placeholder = makeEl();
-  const rootEl = makeEl();
-  rootEl.querySelector = (selector) => {
-    if (selector === "[data-input-scroll]") return { firstElementChild: grow };
-    if (selector === "[data-composer-placeholder]") return placeholder;
-    return null;
-  };
-  rootEl.contains = (other) => other === rootEl || other === editable;
-  const anchor = {
-    dataset: {},
-    closest: (selector) => (selector === "[data-composer-dock]" ? { parentElement: rootEl } : null),
-  };
-  return { anchor, root: rootEl, grow, editable, placeholder };
-}
 
 function installGlobals() {
   const listeners = new Map();
@@ -56,13 +20,17 @@ function installGlobals() {
       const index = list.indexOf(fn);
       if (index >= 0) list.splice(index, 1);
     },
-    createElement: () => makeEl(),
     dispatch(type, event) {
       for (const fn of [...(listeners.get(type) ?? [])]) fn(event);
     },
   };
-  globalThis.getComputedStyle = () => ({ paddingLeft: "8px", paddingTop: "6px", font: "14px sans-serif", lineHeight: "20px" });
-  globalThis.requestAnimationFrame = (cb) => cb();
+}
+
+function makeAnchor() {
+  const rootEl = { querySelector: () => null };
+  rootEl.contains = (el) => el === globalThis.document.activeElement;
+  const anchor = { dataset: {}, closest: (selector) => (selector === "[data-composer-dock]" ? { parentElement: rootEl } : null) };
+  return anchor;
 }
 
 function makeInput() {
@@ -121,22 +89,23 @@ function makeTurn(initialRunning) {
   return { list, readRunning: (id) => listState.byId[id]?.running, start: () => publish(true), settle: () => publish(false) };
 }
 
+const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useRef: () => ({ current: null }), useEffect: () => undefined };
+
 async function loadBundle() {
   const captured = [];
   globalThis.window = { __ModuleLoader__: { load: (spec) => captured.push(spec) } };
   await import(pathToFileURL(path.join(root, "plugin/client.js")).href + "?bust=" + Math.random());
   const spec = captured[0];
-  const mod = spec.factory((name) => {
-    if (name === "react") return { createElement: () => null, useRef: () => ({ current: null }), useEffect: () => undefined };
+  return spec.factory((name) => {
+    if (name === "react") return fakeReact;
     throw new Error("unexpected require: " + name);
   });
-  return mod;
 }
 
 async function boot() {
   installGlobals();
-  const composer = makeComposer();
-  globalThis.document.activeElement = composer.editable;
+  const anchor = makeAnchor();
+  globalThis.document.activeElement = { focused: true };
   let fetchCalls = 0;
   globalThis.fetch = async () => {
     fetchCalls += 1;
@@ -146,96 +115,88 @@ async function boot() {
   const env = makeInput();
   const turn = makeTurn(true);
   const makeEngine = (t = turn) =>
-    mod.__internals.createEngine({
-      sessionId: "s1",
-      input: env.input,
-      anchor: () => composer.anchor,
-      t: (key) => key,
-      list: t.list,
-      readRunning: t.readRunning,
-    });
-  return { composer, env, turn, mod, makeEngine, fetchCalls: () => fetchCalls };
+    mod.__internals.createEngine({ sessionId: "s1", input: env.input, anchor: () => anchor, list: t.list, readRunning: t.readRunning });
+  return { mod, env, turn, makeEngine, fetchCalls: () => fetchCalls, visible: mod.__internals.visible };
 }
 
-test("a settled turn paints the hint, and clearing a typed draft restores it without a new request", async () => {
-  const { composer, env, turn, makeEngine, fetchCalls } = await boot();
+test("a settled turn publishes the hint, and clearing a typed draft restores it without a new request", async () => {
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
   const engine = makeEngine();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1);
-  assert.equal(composer.grow.children[0].textContent, "run the tests");
+  assert.equal(visible.get("s1"), "run the tests");
   assert.equal(fetchCalls(), 1);
   env.set({ draft: "x" });
-  assert.equal(composer.grow.children.length, 0, "typing hides the ghost");
+  assert.equal(visible.has("s1"), false, "typing drops the hint");
   env.set({ draft: "" });
-  assert.equal(composer.grow.children.length, 1, "the remembered hint returns");
+  assert.equal(visible.get("s1"), "run the tests", "the remembered hint returns");
   assert.equal(fetchCalls(), 1, "without another model call");
   engine.stop();
 });
 
 test("Esc dismisses the hint and keeps it dismissed until the next turn", async () => {
-  const { composer, env, turn, makeEngine, fetchCalls } = await boot();
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
   const engine = makeEngine();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1);
+  assert.equal(visible.get("s1"), "run the tests");
   globalThis.document.dispatch("keydown", { key: "Escape", isComposing: false, keyCode: 0, preventDefault() {}, stopPropagation() {} });
-  assert.equal(composer.grow.children.length, 0, "Esc hides the ghost");
+  assert.equal(visible.has("s1"), false, "Esc hides the ghost");
   env.set({ draft: "x" });
   env.set({ draft: "" });
-  assert.equal(composer.grow.children.length, 0, "no resurrection in the same turn");
+  assert.equal(visible.has("s1"), false, "no resurrection in the same turn");
   assert.equal(fetchCalls(), 1);
   turn.start();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1, "a new turn re-arms the hint");
+  assert.equal(visible.get("s1"), "run the tests", "a new turn re-arms the hint");
   assert.equal(fetchCalls(), 2);
   engine.stop();
 });
 
 test("a new turn hides the previous ghost and drops the cache", async () => {
-  const { composer, env, turn, makeEngine, fetchCalls } = await boot();
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
   const engine = makeEngine();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1);
+  assert.equal(visible.has("s1"), true);
   turn.start();
-  assert.equal(composer.grow.children.length, 0);
+  assert.equal(visible.has("s1"), false);
   env.set({ draft: "x" });
   env.set({ draft: "" });
-  assert.equal(composer.grow.children.length, 0);
+  assert.equal(visible.has("s1"), false);
   assert.equal(fetchCalls(), 1);
   turn.settle();
   await sleep(450);
   assert.equal(fetchCalls(), 2);
-  assert.equal(composer.grow.children.length, 1);
+  assert.equal(visible.get("s1"), "run the tests");
   engine.stop();
 });
 
 test("accept refuses a hint once the draft is no longer empty", async () => {
-  const { composer, env, turn, makeEngine } = await boot();
+  const { env, turn, makeEngine, visible } = await boot();
   const engine = makeEngine();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1);
+  assert.equal(visible.has("s1"), true);
   env.silent({ draft: "typed", draftRev: 7 });
   assert.equal(engine.accept(), false);
   assert.equal(env.calls.inserts, 0);
-  assert.equal(composer.grow.children.length, 0);
+  assert.equal(visible.has("s1"), false);
   engine.stop();
 });
 
 test("a fresh engine restores the remembered hint without asking the model again", async () => {
-  const { composer, turn, makeEngine, fetchCalls } = await boot();
+  const { turn, makeEngine, fetchCalls, visible } = await boot();
   const first = makeEngine();
   turn.settle();
   await sleep(450);
-  assert.equal(composer.grow.children.length, 1);
+  assert.equal(visible.has("s1"), true);
   first.stop();
-  assert.equal(composer.grow.children.length, 0);
+  assert.equal(visible.has("s1"), false);
   const idle = makeTurn(false);
   const second = makeEngine(idle);
-  assert.equal(composer.grow.children.length, 1, "session return restores the ghost");
+  assert.equal(visible.get("s1"), "run the tests", "session return restores the ghost");
   assert.equal(fetchCalls(), 1);
   second.stop();
 });

@@ -69,15 +69,14 @@ test("a painted hint survives benign draft revisions and dies on typing", async 
 
 test("the composer is found from the slot anchor, not from the document", async () => {
   const { composerOf, menuOpen } = (await loadBundle()).mod.__internals;
-  const grow = { name: "grow" };
   const rootEl = {
-    querySelector: (selector) => (selector === "[data-input-scroll]" ? { firstElementChild: grow } : null),
+    querySelector: (selector) => (selector === "[data-composer-composing]" ? null : null),
   };
   const anchor = { closest: (selector) => (selector === "[data-composer-dock]" ? { parentElement: rootEl } : null) };
-  assert.equal(composerOf(anchor).grow, grow);
+  assert.equal(composerOf(anchor).root, rootEl);
   assert.equal(composerOf(anchor).composing, false);
   const composingRoot = {
-    querySelector: (selector) => (selector === "[data-input-scroll]" ? { firstElementChild: grow } : selector === "[data-composer-composing]" ? {} : null),
+    querySelector: (selector) => (selector === "[data-composer-composing]" ? {} : null),
   };
   const composingAnchor = { closest: () => ({ parentElement: composingRoot }) };
   assert.equal(composerOf(composingAnchor).composing, true);

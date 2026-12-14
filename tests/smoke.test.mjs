@@ -64,7 +64,7 @@ test("browser half registers one module factory", () => {
   assert.match(client, /id: "dsh-next-hint"/);
   assert.match(client, /exports\.inject = /);
   assert.match(client, /exports\.apply = /);
-  assert.match(client, /dataset\.composerGhost = ""/, "the shared ghost marker is published");
+  assert.match(client, /"data-composer-ghost": ""/, "the shared ghost marker is published");
   assert.match(client, /event\.isComposing/, "an IME composition owns Tab");
   assert.match(client, /compositionstart/, "a starting composition dismisses the ghost");
 });
