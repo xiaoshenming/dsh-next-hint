@@ -6,33 +6,30 @@ window.__ModuleLoader__.load({
     const module = { exports: {} };
     const exports = module.exports;
     const React = require("react");
-
     /** Must equal src/contracts/hint.mjs ROUTE_PATH; a bundle cannot import it. */
     const ROUTE_PATH = "/api/next-hint";
     const SETTLE_DELAY_MS = 350; // grace period so the host samples a complete transcript
     const NS = "next-hint";
     const SLOT_ID = "next-hint";
-
     const zh = { "ghost.accept": "Tab 采纳" };
     const en = { "ghost.accept": "Tab to accept" };
     exports.inject = ["slots", "sessions", "locale"];
+    /** Last suggestion per session: a cleared draft or a return visit costs no model call. */
+    const remembered = new Map();
 
     /** Did the session just finish a turn? */
     function settled(previous, next) {
       return previous === true && next === false;
     }
-
     /** Empty and editable draft, i.e. worth a suggestion. */
     function requestable(state) {
       const phase = state?.phase;
       return typeof state?.draft === "string" && state.draft.trim() === "" && state.composing !== true && (phase === "plain" || phase === "claimed");
     }
-
     /** A painted hint survives only while the draft is still the one it was made for. */
     function stillValid(state, hint) {
       return hint !== null && requestable(state);
     }
-
     /** Locate the composer that owns one slot occurrence. */
     function composerOf(anchor) {
       const root = anchor?.closest?.("[data-composer-dock]")?.parentElement ?? null;
@@ -41,7 +38,6 @@ window.__ModuleLoader__.load({
       const grow = root.querySelector("[data-input-scroll]")?.firstElementChild ?? null;
       return { root, grow, placeholder: root.querySelector("[data-composer-placeholder]"), composing: root.querySelector("[data-composer-composing]") !== null };
     }
-
     /** A visible candidate menu owns Tab; the ghost must never steal it. */
     function menuOpen(root) {
       const overlay = root.querySelector("[data-composer-overlay]");
@@ -49,7 +45,6 @@ window.__ModuleLoader__.load({
       for (const child of overlay.children) if (child.getBoundingClientRect().height > 0) return true;
       return false;
     }
-
     /** Paint the ghost over the composer's first line. */
     function paintGhost(grow, text, t) {
       const editable = grow.querySelector("[contenteditable]") ?? grow;
@@ -92,7 +87,6 @@ window.__ModuleLoader__.load({
       });
       return node;
     }
-
     /** One engine per mounted composer: request, paint, accept, clean up. */
     function createEngine(deps) {
       const { sessionId, input, anchor, t, list, readRunning } = deps;
@@ -102,6 +96,7 @@ window.__ModuleLoader__.load({
       let running = readRunning(sessionId);
       let epoch = 0; // one request per turn; a missed running edge must not strand it
       let requestedEpoch = -1;
+      let dismissed = false; // Esc hides this turn's suggestion until the next turn starts
 
       const snapshot = () => {
         try {
@@ -118,14 +113,12 @@ window.__ModuleLoader__.load({
         if (element !== null && element !== undefined && element.dataset !== undefined) element.dataset.nextHintState = label;
         console.debug("[next-hint] " + label);
       }
-
       function hide() {
         node?.remove();
         node = null; hint = null;
         const parts = composerOf(anchor());
         if (parts?.placeholder) parts.placeholder.style.visibility = "";
       }
-
       function show(text) {
         const parts = composerOf(anchor());
         if (parts?.grow == null) return;
@@ -133,18 +126,18 @@ window.__ModuleLoader__.load({
         node = paintGhost(parts.grow, text, t);
         if (parts.placeholder) parts.placeholder.style.visibility = "hidden";
         hint = { text };
+        remembered.set(sessionId, text);
         mark("shown", String(text.length));
       }
-
       function accept() {
         if (hint === null) return false;
+        if (!requestable(snapshot())) { hide(); return false; }
         const span = input.actions?.captureInsertion?.();
         if (span == null || input.actions?.insertText?.(hint.text, span) !== true) { hide(); return false; }
         hide();
         input.focus?.();
         return true;
       }
-
       async function request() {
         const controller = new AbortController(); abort?.abort(); abort = controller;
         mark("request", sessionId);
@@ -175,17 +168,24 @@ window.__ModuleLoader__.load({
           pump();
         }
       }
-
+      /** Show the cached suggestion for this session, without asking the model. */
+      function restore() {
+        if (running !== false || dismissed || hint !== null || abort !== null) return;
+        if (!requestable(snapshot())) return;
+        const cached = remembered.get(sessionId);
+        if (cached !== undefined) show(cached);
+      }
       /** Ask at most once per turn, and only while the composer is empty. */
       function pump() {
-        if (running !== false) return;
-        if (!requestable(snapshot())) return;
-        if (hint !== null || abort !== null) return;
+        if (running !== false || dismissed || hint !== null || abort !== null) return;
+        const state = snapshot();
+        if (!requestable(state)) return;
+        const cached = remembered.get(sessionId);
+        if (cached !== undefined) return show(cached);
         if (requestedEpoch === epoch) return;
         requestedEpoch = epoch;
         void request();
       }
-
       function onState() {
         const state = snapshot();
         if (hint !== null && !stillValid(state, hint)) hide();
@@ -196,34 +196,45 @@ window.__ModuleLoader__.load({
         }
         pump();
       }
-
       function onRunning(next) {
         const previous = running;
         running = next;
-        if (next === true && previous !== true) epoch += 1;
+        if (next === true && previous !== true) {
+          epoch += 1;
+          dismissed = false;
+          remembered.delete(sessionId);
+          hide();
+        }
         if (settled(previous, next)) pump();
       }
-
       function onKeyDown(event) {
         if (hint === null || event.isComposing || event.keyCode === 229) return;
-        if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key !== "Tab" && event.key !== "Escape") return;
         const parts = composerOf(anchor());
-        if (parts === null || menuOpen(parts.root) || !parts.root.contains(document.activeElement)) return;
+        if (parts === null || !parts.root.contains(document.activeElement)) return;
+        if (event.key === "Escape") {
+          if (menuOpen(parts.root)) return;
+          dismissed = true;
+          hide();
+          return;
+        }
+        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (menuOpen(parts.root)) return;
         event.preventDefault();
         event.stopPropagation();
         accept();
       }
-
       function onCompositionStart() {
         abort?.abort();
         abort = null;
         hide();
       }
-
       document.addEventListener("keydown", onKeyDown, true);
       document.addEventListener("compositionstart", onCompositionStart, true);
       const offState = input.state.subscribe?.(onState);
       const offList = list?.subscribe?.(() => onRunning(readRunning(sessionId)));
+      if (running === true) remembered.delete(sessionId);
+      else restore();
 
       return {
         stop() {
@@ -239,28 +250,17 @@ window.__ModuleLoader__.load({
         onRunning,
       };
     }
-
     /** Slot component: one hidden anchor, one engine. */
     function HintHost(props) {
       const { sessionId, input, list, t, enabled, readRunning } = props;
       const anchorRef = React.useRef(null);
-
       React.useEffect(() => {
         if (enabled === false || input?.state === undefined) return undefined;
-        const engine = createEngine({
-          sessionId,
-          input,
-          t,
-          list,
-          readRunning,
-          anchor: () => anchorRef.current,
-        });
+        const engine = createEngine({ sessionId, input, t, list, readRunning, anchor: () => anchorRef.current });
         return () => engine.stop();
       }, [sessionId, input, enabled]);
-
       return React.createElement("span", { ref: anchorRef, hidden: true, "data-next-hint-anchor": SLOT_ID });
     }
-
     /** Mount the browser half. */
     exports.apply = function apply(ctx, config) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), "next-hint: dictionaries");
