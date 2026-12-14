@@ -64,7 +64,9 @@ Restart the app once — plugins join the roster at boot.
 | A turn settles, draft is empty | One grey line at the composer's first line, `Tab accept` on the right |
 | `Tab` with focus in the composer | The sentence lands in the draft, caret at its end, **not sent** |
 | You start typing | The ghost disappears |
-| You switch sessions | The ghost is dropped |
+| `Esc` while the ghost is shown | Dismissed for this turn; the next turn offers again |
+| You type, then clear the draft | The same ghost returns — no second model call |
+| You switch sessions | The ghost is dropped; switching back restores the same one |
 | Two declines / timeout / no route | Nothing at all — the correct outcome |
 
 A model that answers "nothing to suggest" is asked once more with a stricter
@@ -143,9 +145,12 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
 - Measured on **DSH Desktop `0.2.1-rc.2` (Windows)** and the same version's **web profile (macOS)**. The host half needs
   `ctx.llm`, `ctx.sessions`, and `ctx.webServer.register`; the browser half needs
   the `conversation.composer.dock` slot and the composer input facade.
-- Re-checked against the installed **`0.2.2-rc.1`** build by scanning its `app.asar`:
-  every seam above still exists, and `conversation.composer.dock` is a `list` slot, so it
-  coexists with other composer plugins. A real GUI run on rc.1 is still pending.
+- Re-checked against the installed **`0.3.0-rc.1`** build (`app.asar`) and live on an isolated
+  web host: every seam still exists, and the 0.3.0 admission change is handled (the webserver
+  now passes the admitted Peer to the handler). Live checks: no cookie -> 401, cookie + bogus
+  session -> 404, empty session id -> 400. `0.3.0-rc.1` also adds the official
+  `conversation.input.placeholder` chain slot for inline hints in an empty composer; adopting
+  it is next (TASKS S-19).
 - Still `0.x`: if upstream moves those seams, the ghost breaks first. Its position
   relies on the editor's `[data-input-scroll]` structure; a missing anchor means
   no ghost, silently.

@@ -3,14 +3,45 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- Esc dismisses the ghost without touching the draft; it stays dismissed until the next turn starts.
+- The last suggestion is remembered per session: deleting a typed draft, or switching back to a
+  session, restores the same hint without another model call. A new turn drops the cache.
+- The `locale` config now applies when a request does not pick a language (`auto` follows the
+  conversation; `zh` / `en` force the instruction language).
+
+### Fixed
+
+- **DSH 0.3.0-rc.1 compatibility.** The webserver now admits each route and passes the selected
+  Peer as the handler's third argument. The handler checks that Peer (`principal.kind === "owner"`)
+  and only falls back to `ctx.connection.admit(req)` on older hosts. Before this, 0.3.0 answered
+  every POST with 500 (`cannot get property "connection.authentication" without inject`) because
+  `admit()` now needs a `connection.authentication` inject this plugin does not declare.
+  Live-verified on an isolated 0.3.0-rc.1 web host: no cookie -> 401, cookie + bogus session -> 404,
+  cookie + empty session id -> 400.
+- Starting a new turn hides a ghost left over from the previous one and drops its cache.
+- `accept()` re-checks the draft before inserting, so a moved draft is dropped instead of written
+  into non-empty text. A throwing admission falls back to 403 instead of 500.
 
 ### Verified
 
-- Re-checked every seam against the installed `0.2.2-rc.1` build (`app.asar`):
+- Re-checked every seam against the installed DSH `0.3.0-rc.1` build (`app.asar`):
+  `conversation.composer.dock` is still a `list` slot, `captureInsertion` / `insertText` keep
+  their shape and revision guard, `[data-input-scroll]` / `[data-composer-composing]` /
+  `[data-composer-placeholder]` / `[data-composer-overlay]` are present, `sessions.list`
+  snapshots still carry `byId[id].running`, `ISessions` still exposes `list`, and
+  `@deepseek-ai/dsh-llm` still exports `createUserMessage` / `BlockAssembler`.
+- DSH `0.3.0-rc.1` adds an official chain slot `conversation.input.placeholder`
+  (`kind: "chain"`, `scope: "session"`; `select(owner) => unknown | null`, first non-null wins
+  as the component's `matched` prop) for session-specific inline hints in an empty composer.
+  Recorded as TASKS S-19; not adopted yet.
+- Earlier in this cycle: re-checked every seam against the `0.2.2-rc.1` build (`app.asar`):
   `conversation.composer.dock` is a `list` slot, and `captureInsertion` / `insertText` /
-  `[data-input-scroll]` / `[data-composer-composing]` / `[data-composer-placeholder]`
-  are unchanged (RESEARCH 4.9). A real GUI run on rc.1 is still pending.
+  `[data-input-scroll]` / `[data-composer-composing]` / `[data-composer-placeholder]` are
+  unchanged (RESEARCH 4.9/4.10).
 - Recorded the Desktop-shell auth chain from the `dsh-composer-predictions` author:
   the proxy strips `Host` / `Origin` / `Cookie` / `Sec-Fetch-Site` and injects its own
   `dsh-auth-*` cookie, so an extra Origin requirement would break Desktop silently.

@@ -57,7 +57,9 @@ dsh plugin --profile web add "github:xiaoshenming/dsh-next-hint#main"
 | 一轮结束、输入框是空的 | 第一行浮出一句灰字 + 右端 `Tab 采纳` |
 | 光标在输入框里，按 `Tab` | 整句写进草稿，光标落在句末，**不发送** |
 | 你开始打字 | 灰字立刻消失 |
-| 切到别的会话 | 灰字跟着清掉 |
+| 灰字在场时按 `Esc` | 收起这条建议，本轮不再出现；下一轮重新给 |
+| 打了字又删空 | 同一条灰字回来 —— 不重新请求模型 |
+| 切到别的会话 | 灰字跟着清掉；切回这个会话会恢复同一条 |
 | 模型两次都没给出建议 / 超时 / 没配路由 | 什么都没有（这就是正确行为） |
 
 模型偶尔会想回一句「没什么可建议的」。插件不会就此作罢：它立刻用更严格的指令**再问一次**，
@@ -100,7 +102,8 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 - **判定在浏览器，生成在宿主。** 「草稿空不空、人是不是正在打字、现在看的是哪个会话」只有浏览器知道；
   让宿主去猜只会猜错两遍。
 - **一次请求-响应，没有 SSE、没有长连接、没有服务端缓存。** 取消就是 `AbortController.abort()`。
-- **UI 走官方槽位 `conversation.composer.dock`**，灰字节点自己画（官方没有开放行内 hint 的写入口）。
+- **UI 走官方槽位 `conversation.composer.dock`**，灰字节点自己画（DSH 0.3.0 起官方有了
+  `conversation.input.placeholder` chain 槽，计划下一版迁移，见 TASKS S-19）。
   卸载时 DOM、监听器、在飞请求一起还回去。
 - **辅助请求跟会话标题插件同一套路**：独立 system instruction、独立超时、最低推理档，
   失败不影响主对话。
@@ -124,9 +127,10 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 
 - 实测环境：**DSH Desktop `0.2.1-rc.2`（Windows）** 与同版本的 **web profile（macOS）**。宿主半边依赖 `ctx.llm` / `ctx.sessions` /
   `ctx.webServer.register`；浏览器半边依赖 `conversation.composer.dock` 槽位与输入框 facade。
-- 对已安装的 **`0.2.2-rc.1`** 做过一次发行版扫描（`app.asar`）：上面这些接缝都还在，
-  且 `conversation.composer.dock` 是 `list` 槽，可以跟别的 composer 插件共存。
-  rc.1 上的真机 GUI 还没跑过。
+- 对已安装的 **`0.3.0-rc.1`** 做过发行版扫描（`app.asar`）+ 隔离 web 宿主实测：
+  接缝都还在，而且修掉了 0.3.0 的鉴权变化（webserver 现在直接把已鉴权的 Peer 传给 handler）。
+  实测：无 cookie → 401；带 cookie + 假 session → 404；空 sessionId → 400。
+  0.3.0-rc.1 新增官方 `conversation.input.placeholder` 槽（空输入框 inline hint），计划下一版迁移（TASKS S-19）。
 - 版本仍是 `0.x`：上游一旦改这些缝，灰字可能先坏。灰字定位依赖编辑器 DOM 的
   `[data-input-scroll]` 结构，找不到锚点时会安静地不出。
 - 远端（非 loopback）来源会被路由直接拒绝。

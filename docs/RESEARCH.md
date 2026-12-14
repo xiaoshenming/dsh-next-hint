@@ -2,6 +2,7 @@
 
 > 调研时间：2026-10（本机 DSH Desktop `0.2.1-rc.2`，build `332895e0`）
 > 复核：2026-11-08，本机已升到 **`0.2.2-rc.1`**；发行版里逐条重扫接缝见 `4.9。
+> 复核：2026-12-14，本机已升到 **`0.3.0-rc.1`**；静态扫描 + 隔离 web 宿主实测见 `4.10，社区复扫见 `3.4。
 > 结论先行：**官方没有该功能，社区市场也没有该插件，但缝合点全开，且每一条都有可指认的出处。**
 
 ## 1. 本机环境事实
@@ -123,6 +124,22 @@ cookie 命中共享的 owner peer。**如果我们在 `admit` 之外再加一条
 `data-input-scroll` / `data-composer-placeholder` / `data-composer-composing` /
 `captureInsertion` / `insertText` 都还在；release notes 没有 composer 破坏性变更。
 **未真机跑过 rc.3**，升级后需要一次手测。
+
+### 3.4 2026-12-14 复扫：同类爆发，官方接缝出现
+
+- 同类从 4 家涨到「约二十几个」（`#14703` 的说法）。新帖：`#13435 dsh-input-suggestions`（JeffreySuen-x，0.4.4）。
+  新仓库：`Panmax/dsh-next-step-suggestion`、`ZevGit/dsh-next-step-hint`、`jhckevin/dsh-composer-prediction`、
+  `Wordpost/dsh-composer-predictions`、`xuhuawork/dsh-composer-predictions`、`Andy-zch/dsh-next-step-suggest`、
+  `let5sne/dsh-input-predict`；以及 `dsh-plugin-collection/dsh-suggest-ghost`（npm 0.12.0，2026-12-09）。
+- `#14703`（vladon，2026-12-01）点名引用我们 `#10397`，提议官方内置 prediction + `conversation.composer.prediction` 槽位。
+- `#12774`（AqualCross，2026-11-09）：`data-placeholder` 在 contenteditable 上，可见占位是兄弟节点 `[data-composer-placeholder]`；
+  隐藏错的那个会让输入框不可用。我们隐藏的是 `[data-composer-placeholder]`，没踩这个坑。
+- 同类更新：Stijnus `dsh-composer-predictions` 1.3.4（npm，2026-12-13）、Amir 0.7.8、honlnk 0.8.0、`dsh-suggest-ghost` 0.12.0。
+- 我们四条帖没有新回帖；仓库 0 issue / 0 PR。dsh-market 清单 293 项里没有同类，npm 上也没有 `dsh-next-hint`。
+- **0.3.0-rc.1 release notes 出现官方接缝**："Plugins can provide session-specific inline hints in an empty composer
+  without modifying the draft. by @EricMoin"（0.2.3-alpha.1 起）。细节见 `4.10；迁移记入 TASKS S-19。
+- 其它：会话状态迁到 `dsh-client-ui-session-status`（读取它的插件需 inject）；前端也拿到 Cordis 配置；
+  `ui-slots`/`ui-primitives`/`ui-dockkit` 成为可替换包；Cordis 4.0.0-rc.12；React 19；Node 最低 24.22.3。
 
 ## 4. 已核实的缝合点（每条都能复查）
 
@@ -288,6 +305,43 @@ input.insertReference(quoteChip, { start, end, draftRev });
   比插件侧自己记 `compositionstart` 更不容易晚一拍。
 
 **这次没做的**：在 `0.2.2-rc.1` 上用真实 GUI 跑一轮。
+
+### 4.10 复核（`0.3.0-rc.1`，2026-12-14）：一次真正的破坏性升级
+
+**静态扫描（`app.asar`，244,861,319 字节）**：接缝全在。
+
+| 接缝 | 在 `0.3.0-rc.1` 里 |
+| --- | --- |
+| `conversation.composer.dock` | 仍是 `list` 槽；`InputBar` 渲染 `<div data-composer-dock>` + `renderSlot("conversation.composer.dock", {})` |
+| `InputState` | `draft` / `attachmentIds` / `draftRev` / `phase: 'plain'\|'adjudicating'\|'claimed'\|'submitting'\|'sending'` / `claim?` / `occurrences` / `queue` |
+| `InputActions` | `captureInsertion(): TokenSpan`（`{...caretSpan(), draftRev: this.rev}`）；`insertText(text, span)` 仍以 `frozen(phase) \|\| disposed` + `span.draftRev !== this.rev` 为门 |
+| DOM 标记 | `[data-input-scroll]` / `[data-composer-composing]`（宿主用 compositionstart/end + isComposing() 维护）/ `[data-composer-placeholder]` / `[data-composer-overlay]` / `[data-composer-dock]` 都在 |
+| 会话运行位 | `dsh-api-session-controller` 的 `projectList()` 仍写 `byId[sessionId] = { ..., running: entry.running }`；`ISessions.list: ObservableSnapshot<SessionListState>` |
+| 客户端服务 | `sessions.scope(id)`、`scope.sessions.list`、`actx.get("conversation").input.for(actx)`、`ctx.locale.register`、槽位 `inject: (sessionId) => ...` 都在 |
+| 模型 | `@deepseek-ai/dsh-llm` 仍导出 `createUserMessage`、`BlockAssembler`；`prepareCall({provider, model, reasoningEffort, maxTokens}, signal, adjust)` |
+| 会话 | `deriveMessages()`、`requestContext()`（`{provider, model, contextWindow?, systemPromptUpdate?}`）、`cwd` 都在 |
+| 鉴权 | `ctx.connection.admit(request)` 仍在，但实现改为 `this.authentication.authenticate(request)`：**从插件上下文调用需要注入 `connection.authentication`** |
+
+**运行时一刀（隔离 web profile：`DSH_HOME=/tmp/nh-home-03`，`dsh web --no-open --port 0`）**
+
+1. `link:` 装插件 → 启动 → 带 cookie `GET /api/next-hint` → **405**：路由注册成功，宿主半边在 0.3.0 能挂上。
+2. 带 cookie `POST {"sessionId":"bogus"}` → **500**。临时 console.error 拿到真实异常：
+   `Error: cannot get property "connection.authentication" without inject at Proxy.admit (dsh-client-connection/lib/index.js:422:15)`。
+3. 修法：0.3.0 的 `webServer.register({ kind: "exact", path, handler })` 默认 `auth: "required"`，
+   webserver 自己走 `webserver/authorize` 选出 Peer 并作为 handler 第三个参数传入
+   （`WebRoute.handler: (req, res, peer?: PeerScope) => void | Promise<void>`）。
+   有 `peer` 就只查 `peer.principal?.kind === "owner"`；没有 `peer`（0.2.x）才回退 `connection.admit(req)`；
+   `admit` 抛错一律 403（fail closed）。
+4. 复测：无 cookie → **401**；带 cookie + 假 session → **404**（进到我们 handler 的会话查找）；带 cookie + 空 sessionId → **400**。
+
+**同一版 release notes 里的新官方接缝（还没用，TASKS S-19）**
+
+`conversation.input.placeholder`：`kind: "chain"`, `scope: "session"`, `inline: true`。注册选项
+`select: (owner) => unknown | null`（按 order 升序试，第一个非 null 胜出，值作为组件的 `matched` prop）；
+`owner` 是 `{ sessionId }`。渲染条件 `draft === '' && attachments.length === 0 && !claimActive`，
+走 `renderSlotChain("conversation.input.placeholder", { sessionId: placeholderSessionId }, { fallback: placeholderText })`。
+组件拿到的标准 props 有 `sessionId` / `useInput` / `inputActions` / `useSessionStatus` 等。
+—— 这就是「不改草稿、在空输入框里显示会话级 inline hint」的官方写法；下一步把我们画 DOM 的 ghost 迁过去。
 
 ## 5. 外部调研
 

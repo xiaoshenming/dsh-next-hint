@@ -59,14 +59,16 @@
 | --- | --- | --- | --- |
 | S-9 | owner 鉴权（`connection.admit`，owner principal） | Stijnus 1.2.2 | ✅ 0.1.5 |
 | S-10 | refused insertion 后隐藏 stale ghost | Stijnus 1.2.2 | ✅ 0.1.5 |
-| S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | ⬜ C5 |
-| S-12 | 切回会话恢复灰字（按会话缓存） | Amir 0.7.x | ⬜ C6 |
+| S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | 🟡 Esc ✅ 0.2.0；组合结束后重试未做（C5） |
+| S-12 | 切回会话恢复灰字（按会话缓存） | Amir 0.7.x | ✅ 0.2.0（按 sessionId 记忆；新一轮开始作废） |
 | S-13 | 设置页（schemastery Config → UI） | 三家 | ⬜ |
 | S-14 | npm 发布 + 自定义市场索引 | Stijnus / jabingu | ⬜ |
 | S-15 | 多候选循环（Alt+↑/↓） | Stijnus 1.2.x | ⬜ |
 | S-16 | 用量 / 费用统计 | jabingu 0.1.x | ⬜ |
 | S-17 | 单一 draft 真值重构 | honlnk #6313 | ⬜ |
 | S-18 | 预算下调（128→96 token；8000→4000 bytes） | jabingu / Amir | ⬜ |
+| S-19 | 迁到官方 `conversation.input.placeholder` chain 槽（0.3.0+） | #14703 / 0.3.0 release notes | ⬜ 下一轮 |
+| S-20 | 0.3.0 鉴权迁移：用 webserver 传进来的 Peer | 0.3.0 实测 | ✅ 0.2.0 |
 
 ## 阶段 4 · 发布
 

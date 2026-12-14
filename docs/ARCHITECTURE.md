@@ -37,7 +37,8 @@
    长度受 `maxHintChars`，超时 `timeoutMs`；路由默认跟随会话最近一次请求的 `{ provider, model }`。
 6. 响应：`200 { hint }` / `204`（没有建议）/ `4xx`（拒绝：来源不对、会话不存在）。
 7. 渲染：建议条出现（`aria-live="polite"`）；用户开始打字 / 切换会话 / 采纳 → 消失。
-   Esc 关闭与输入法组合期守卫仍是阶段 3 的任务（见 [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) C5）。
+   `Esc` 收起（本轮不再出现）；同一轮内打完字删空、或切回会话，用 `sessionId → hint` 的记忆重画，
+   不再请求模型（0.2.0）。输入法组合期守卫见 [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) C5。
 8. 采纳：`captureInsertion()` 取当前位置 → `insertText(hint, span)` → 成功则收起建议条并把焦点交回编辑器。
 
 ## 3. 宿主半边职责
@@ -59,6 +60,8 @@
 | 建议条 | 位置见 `5；不抢焦点、不改变输入卡片高度 |
 | 采纳 | `captureInsertion()` → `insertText()`；`draftRev` 失效就静默放弃（用户已经在打字了） |
 | 取消 | 用户开始打字 / 切会话 / 停用插件 → `AbortController.abort()` |
+| 记忆 | 成功画出的提示按 `sessionId` 记住；清空草稿或切回会话时直接重画；新一轮开始即删除 |
+| 键盘 | `Tab` 采纳（候选菜单 / IME 时让键）；`Esc` 收起本轮提示（不 preventDefault，宿主自己的 Esc 照常） |
 | 清理 | 卸载时删掉 DOM、`<style>`、监听器与在飞请求（走 `ctx.effect` 归还） |
 
 ## 5. UI 放置（AD-0005，取代 AD-0003）
@@ -96,7 +99,7 @@ input.actions.insertText(text, span);             // 返回 true 才算成功
 | 截断于 `max-tokens` | 可能仍有建议 | 首行合规则照常采纳，不再整条丢弃 |
 | 浏览器中途离开 | 宿主不再白跑 | `res.close` 中止辅助请求并立刻释放单飞闸门 |
 | 用户已在打字 | 建议不出现或立即消失 | 发请求前判空草稿；渲染前比对 `draftRev` |
-| 会话切换 | 建议跟着清空 | 以 `sessionId` 为键 |
+| 会话切换 | 当前视图里的建议跟着清空 | 以 `sessionId` 为键；切回时恢复记忆里的那条（0.2.0） |
 | 宿主版本不兼容（无 facade / 无槽位） | 功能整体不启用 | 启动时探测，写一条 warn |
 | 插件被停用 | DOM、样式、监听、请求全清 | `ctx.effect` 归还 |
 
@@ -128,4 +131,9 @@ input.actions.insertText(text, span);             // 返回 true 才算成功
   （同类作者在 [`#10769`](https://github.com/deepseek-ai/deepseek-harness/discussions/10769) 实测）：
   `admit()` 因此靠 cookie 命中 owner peer，origin 比较被跳过。所以**不能**再加一条「必须带 Origin」，
   `isAllowedOrigin(undefined) === true` 是刻意为之，`tests/host/routes.test.mjs` 用断言钉住。
+- DSH 0.3+：`webServer.register` 的 `auth` 默认 `"required"`，webserver 走 `webserver/authorize`
+  选出 Peer 并作为 handler 第三个参数传入；handler 只查 `peer.principal?.kind === "owner"`。
+  0.3.0 的 `ctx.connection.admit(req)` 需要 `connection.authentication` 注入才能从插件上下文调用
+  （否则抛 `cannot get property "connection.authentication" without inject`），所以只在 0.2.x
+  （没有 peer 参数）时回退到它，且抛错一律 403。
 - 建议条是**建议**：无论内容多像指令，都不自动发送。
