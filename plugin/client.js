@@ -70,6 +70,7 @@ window.__ModuleLoader__.load({
       let epoch = 0; // one request per turn; a missed running edge must not strand it
       let requestedEpoch = -1;
       let dismissed = false; // Esc hides this turn's suggestion until the next turn starts
+      let attempts = 0, aborted = false, stopped = false; // one retry after an aborted attempt; never after stop
 
       const snapshot = () => {
         try { return { ...input.state.getSnapshot(), composing: composerOf(anchor())?.composing === true }; }
@@ -103,7 +104,6 @@ window.__ModuleLoader__.load({
         input.focus?.();
         return true;
       }
-
       async function request() {
         const controller = new AbortController(); abort?.abort(); abort = controller;
         mark("request", sessionId);
@@ -131,10 +131,10 @@ window.__ModuleLoader__.load({
           if (!controller.signal.aborted) mark("error", String(error?.name ?? error));
         } finally {
           if (abort === controller) abort = null;
+          if (controller.signal.aborted) aborted = true;
           pump();
         }
       }
-
       /** Show the cached suggestion for this session, without asking the model. */
       function restore() {
         if (running !== false || dismissed || hint !== null || abort !== null) return;
@@ -142,19 +142,19 @@ window.__ModuleLoader__.load({
         const cached = remembered.get(sessionId);
         if (cached !== undefined) show(cached);
       }
-
       /** Ask at most once per turn, and only while the composer is empty. */
       function pump() {
-        if (running !== false || dismissed || hint !== null || abort !== null) return;
+        if (stopped || running !== false || dismissed || hint !== null || abort !== null) return;
         const state = snapshot();
         if (!requestable(state)) return;
         const cached = remembered.get(sessionId);
         if (cached !== undefined) return show(cached);
-        if (requestedEpoch === epoch) return;
+        if (requestedEpoch === epoch && !(aborted && attempts < 2)) return;
+        aborted = false;
         requestedEpoch = epoch;
+        attempts += 1;
         void request();
       }
-
       function onState() {
         const state = snapshot();
         if (hint !== null && !stillValid(state, hint)) hide();
@@ -165,7 +165,6 @@ window.__ModuleLoader__.load({
         }
         pump();
       }
-
       function onRunning(next) {
         const previous = running;
         running = next;
@@ -174,10 +173,11 @@ window.__ModuleLoader__.load({
           dismissed = false;
           remembered.delete(sessionId);
           hide();
+          attempts = 0;
+          aborted = false;
         }
         if (settled(previous, next)) pump();
       }
-
       function onKeyDown(event) {
         if (hint === null || event.isComposing || event.keyCode === 229) return;
         if (event.key !== "Tab" && event.key !== "Escape") return;
@@ -195,7 +195,6 @@ window.__ModuleLoader__.load({
         event.stopPropagation();
         accept();
       }
-
       function onCompositionStart() {
         abort?.abort();
         abort = null;
@@ -211,6 +210,7 @@ window.__ModuleLoader__.load({
 
       return {
         stop() {
+          stopped = true;
           document.removeEventListener("keydown", onKeyDown, true);
           document.removeEventListener("compositionstart", onCompositionStart, true);
           offState?.();

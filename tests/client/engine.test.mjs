@@ -200,3 +200,47 @@ test("a fresh engine restores the remembered hint without asking the model again
   assert.equal(fetchCalls(), 1);
   second.stop();
 });
+
+test("an aborted attempt is retried once when the draft is empty again", async () => {
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
+  const engine = makeEngine();
+  turn.settle();
+  env.set({ draft: "x" });
+  env.set({ draft: "" });
+  await sleep(900);
+  assert.equal(fetchCalls(), 1);
+  assert.equal(visible.get("s1"), "run the tests");
+  engine.stop();
+});
+
+test("the retry is capped at one extra attempt per turn", async () => {
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
+  const engine = makeEngine();
+  turn.settle();
+  env.set({ draft: "x" });
+  env.set({ draft: "" });
+  await sleep(380); // the first attempt has ended; the single retry is now waiting
+  env.set({ draft: "x" });
+  env.set({ draft: "" });
+  await sleep(500);
+  assert.equal(fetchCalls(), 0, "two aborted attempts spend nothing");
+  assert.equal(visible.has("s1"), false);
+  turn.start();
+  turn.settle();
+  await sleep(500);
+  assert.equal(fetchCalls(), 1, "a new turn restores the budget");
+  assert.equal(visible.get("s1"), "run the tests");
+  engine.stop();
+});
+
+test("a stopped engine never retries an aborted attempt", async () => {
+  const { env, turn, makeEngine, fetchCalls, visible } = await boot();
+  const engine = makeEngine();
+  turn.settle();
+  engine.stop();
+  env.set({ draft: "x" });
+  env.set({ draft: "" });
+  await sleep(500);
+  assert.equal(fetchCalls(), 0);
+  assert.equal(visible.has("s1"), false);
+});
