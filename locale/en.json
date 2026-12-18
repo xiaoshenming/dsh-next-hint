@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Next hint",
+    "description": "Shows a faint next-message suggestion in the empty composer after a turn settles. Press Tab to accept it into the draft, Esc to dismiss it for that turn, or Alt+↑/↓ to switch candidates. Each settled turn costs one extra model request that reads recent turns locally; it never auto-sends and stays silent on failure.",
+    "detail": "docs/DETAIL.md"
+  }
+}

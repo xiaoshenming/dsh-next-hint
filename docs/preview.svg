@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <!-- Composer card with an empty draft: caret, grey ghost suggestion bars, candidate dots, muted controls -->
+  <rect x="40" y="51" width="560" height="136" rx="20" fill="#8a93a5" fill-opacity="0.08" stroke="#8a93a5" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="72" y="74" width="3.5" height="28" rx="1.75" fill="#5f7cf0"/>
+  <rect x="86" y="81" width="168" height="13" rx="6.5" fill="#96a0b2"/>
+  <rect x="264" y="81" width="110" height="13" rx="6.5" fill="#96a0b2"/>
+  <rect x="384" y="81" width="62" height="13" rx="6.5" fill="#96a0b2"/>
+  <circle cx="510" cy="87.5" r="4" fill="#5f7cf0"/>
+  <circle cx="526" cy="87.5" r="4" fill="#96a0b2" fill-opacity="0.5"/>
+  <circle cx="542" cy="87.5" r="4" fill="#96a0b2" fill-opacity="0.5"/>
+  <circle cx="558" cy="87.5" r="4" fill="#96a0b2" fill-opacity="0.5"/>
+  <circle cx="68" cy="157" r="14" fill="#8a93a5" fill-opacity="0.10" stroke="#8a93a5" stroke-opacity="0.45" stroke-width="1.8"/>
+  <path d="M68 151 V163 M62 157 H74" fill="none" stroke="#8a93a5" stroke-opacity="0.6" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="566" cy="157" r="14" fill="#5f7cf0" fill-opacity="0.14" stroke="#5f7cf0" stroke-opacity="0.55" stroke-width="1.8"/>
+  <path d="M566 163 V151 M560 157 L566 151 L572 157" fill="none" stroke="#5f7cf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Keycap row: Tab + modifier + Up / Down, arrows and glyphs only -->
+  <rect x="163" y="213" width="74" height="36" rx="9" fill="#8a93a5" fill-opacity="0.13" stroke="#8a93a5" stroke-opacity="0.55" stroke-width="1.6"/>
+  <path d="M193 231 H211 M205 225 L211 231 L205 237" fill="none" stroke="#5f7cf0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="189" y="223" width="2.8" height="16" rx="1.4" fill="#5f7cf0"/>
+  <path d="M253 231 H265 M259 225 V237" fill="none" stroke="#8a93a5" stroke-opacity="0.65" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="281" y="213" width="54" height="36" rx="9" fill="#8a93a5" fill-opacity="0.13" stroke="#8a93a5" stroke-opacity="0.55" stroke-width="1.6"/>
+  <path d="M299 225 H311 L301 237 H317" fill="none" stroke="#5f7cf0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M351 231 H363 M357 225 V237" fill="none" stroke="#8a93a5" stroke-opacity="0.65" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="379" y="213" width="38" height="36" rx="9" fill="#8a93a5" fill-opacity="0.13" stroke="#8a93a5" stroke-opacity="0.55" stroke-width="1.6"/>
+  <path d="M398 239 V223 M391 230 L398 223 L405 230" fill="none" stroke="#5f7cf0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M422 241 L434 221" fill="none" stroke="#8a93a5" stroke-opacity="0.65" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="439" y="213" width="38" height="36" rx="9" fill="#8a93a5" fill-opacity="0.13" stroke="#8a93a5" stroke-opacity="0.55" stroke-width="1.6"/>
+  <path d="M458 223 V239 M451 232 L458 239 L465 232" fill="none" stroke="#5f7cf0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
