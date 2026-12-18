@@ -4,6 +4,7 @@
 > 复核：2026-11-08，本机已升到 **`0.2.2-rc.1`**；发行版里逐条重扫接缝见 `4.9。
 > 复核：2026-12-14，本机已升到 **`0.3.0-rc.1`**；静态扫描 + 隔离 web 宿主实测见 `4.10，社区复扫见 `3.4。
 > 复核：2026-12-14 晚，本机升到 **`0.3.0-rc.2`**：接缝计数不变；隔离 web 宿主实测 405 / 404 / 401 同前。
+> 复核：2026-12-18，本机升到 **`0.3.0-rc.4`**：接缝扫描 + 隔离 web 宿主实测 + 元数据/设置/usage 新事实见 `4.11，社区与市场复扫见 `3.5。
 > 结论先行：**官方没有该功能，社区市场也没有该插件，但缝合点全开，且每一条都有可指认的出处。**
 
 ## 1. 本机环境事实
@@ -141,6 +142,19 @@ cookie 命中共享的 owner peer。**如果我们在 `admit` 之外再加一条
   without modifying the draft. by @EricMoin"（0.2.3-alpha.1 起）。细节见 `4.10；迁移记入 TASKS S-19。
 - 其它：会话状态迁到 `dsh-client-ui-session-status`（读取它的插件需 inject）；前端也拿到 Cordis 配置；
   `ui-slots`/`ui-primitives`/`ui-dockkit` 成为可替换包；Cordis 4.0.0-rc.12；React 19；Node 最低 24.22.3。
+
+### 3.5 2026-12-18 复扫：市场与推广面
+
+- 新帖：`#15612`（UltramanGaia，`dsh-hints`，2026-12-14）—— 点击式 1–3 条候选 chip，挂 `conversation.input.dock`；交互不同，同场竞争。
+  `#15901`（2026-12-17）讨论 `engines.dsh` 区间在 0.3.0 稳定版被拒；我们的 `>=0.3.0-rc.1` 开区间不受影响。
+- 市场：`dsh-market.com` 清单（297 项，2026-12-17）、`dshmarket.com`（`awesome-dsh-plugin` 16,186 项）、`dsh.market`（`2BingLing/dsh-market`）、
+  `libukai/awesome-deepseek-harness` 此前均未收录本插件。0.5.0 已提交：`awesome-dsh-plugin` PR（单文件
+  `data/plugins/xiaoshenming__dsh-next-hint.yml`）、`zhu1090093659/dsh-community-plugins` PR（`community.json` 按 id 升序插入，
+  本地 `community-index.cjs` 校验 298 项 OK）、`2BingLing/dsh-market` issue、`libukai/awesome-deepseek-harness` PR（中英 README）。
+- 仓库元数据：补 topics（`deepseek-harness-plugin`、`dsh`、`prompt-suggestions`、`tab-completion`、`autocomplete`），
+  描述加入多候选；GitHub Release `v0.5.0`；新增 `assets/icon-180.png`（storefront 要位图，`icon.svg` 只用于 DSH Plugin Manager）。
+- 社区回帖：`#12752`（官方扩展点 + 现有插件事实，不承诺路线图）、`#14703`（补充 0.5.0 多候选落地）、
+  `#10397`（0.5.0 发布说明中英双语）；`#10769` / `#10053` 已有实质回复，不再补刀。
 
 ## 4. 已核实的缝合点（每条都能复查）
 

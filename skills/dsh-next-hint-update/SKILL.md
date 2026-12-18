@@ -36,6 +36,9 @@ git rev-parse --short HEAD origin/main   # 推之前确认有没有落后
 2. `dsh-market.com/manifest/plugins.json` —— 看是否出现同类插件；有就做**差异对比**，写进 `docs/RESEARCH.md` `3。
 3. DSH 官方仓库的 Discussions / Releases —— 官方是否已经内置该能力（内置了就转成「迁移指南 + 停用计划」）。
 4. 用户自己的反馈渠道。
+5. 市场收录：`awesome-dsh-plugin/awesome-dsh-plugin`（`data/plugins/<owner>__<repo>.yml` 单文件 PR，位图 `icon:`）、
+   `zhu1090093659/dsh-community-plugins`（`community.json` 按 id 升序插入，跑 `scripts/community-index.cjs` 校验）、
+   `2BingLing/dsh-market`（issue 模板 `submit_plugin.md`）、`libukai/awesome-deepseek-harness`（中英 README 各一条）。
 
 **只回真正对口、尚未说过的帖**；不做刷屏式硬广。
 
@@ -63,6 +66,9 @@ node --test
 1. `CHANGELOG.md` 在 `## [Unreleased]` 下按 Added / Changed / Fixed 记一笔。
 2. 改版本号：加了用户可见能力 → minor，只修 bug → patch。
 3. 更新受影响的文档（架构变了还要加 ADR）。
+   - Plugin Manager 展示：`locale/{en,zh}.json` 的 `meta.title` / `meta.description` / `meta.detail`、`icon.svg`、`docs/DETAIL*.md`；
+     `package.json` 要导出 `./locale/*.json` 与 `./icon`，`files` 要含 `locale`、`icon.svg`（`meta.detail` 由 bundle 页读取）。
+   - 改了响应/流式契约 → 新 ADR + 更新 `docs/ARCHITECTURE.md` 与本文件。
 4. 提交（不改全局 git 配置；作者与仓库既有提交一致）：
    ```sh
    git -c user.name=xiaoshenming -c user.email=xiaoshenming@users.noreply.github.com commit -m "<type>(<scope>): <english subject>"
@@ -70,6 +76,7 @@ node --test
    gh run list --repo xiaoshenming/dsh-next-hint --limit 1   # CI 必须绿
    ```
 5. 回帖只发在对口的帖（自己的发布帖 / 有人提问的帖）；已经有准确答复的帖不再补刀。
+   发版本说明时把新能力、验证范围（扫了哪个版本、跑了几条测试、真机是否做过）说清楚；不做无依据的路线图承诺。
 6. 本地桌面端验证：`github:` 源的「检查更新」只会比较 npm 源、对 git 源直接跳过；
    用 `cd ~/.dsh/profiles/desktop && pnpm update dsh-next-hint`（或卸载后重新添加 `#main`）再重启，
    确认安装版本 = `package.json` 的版本。用中文汇报：扫了什么、改了什么、怎么验证的、还没做什么。
