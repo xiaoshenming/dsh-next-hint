@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseHintRequest, ROUTE_PATH } from "../../src/contracts/hint.mjs";
+import { MAX_CANDIDATES, parseHintRequest, ROUTE_PATH } from "../../src/contracts/hint.mjs";
 
 test("route path is frozen", () => {
   assert.equal(ROUTE_PATH, "/api/next-hint");
@@ -19,4 +19,8 @@ test("rejects everything else", () => {
     assert.equal(parseHintRequest(body).ok, false, JSON.stringify(body));
   }
   assert.deepEqual(parseHintRequest({ sessionId: "abc", locale: "fr" }), { ok: false, reason: "locale-invalid" });
+});
+
+test("multi-candidate contract bounds are frozen", () => {
+  assert.equal(MAX_CANDIDATES, 3);
 });
