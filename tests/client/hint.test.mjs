@@ -89,3 +89,14 @@ test("the composer is found from the slot anchor, not from the document", async 
   assert.equal(menuOpen(empty), false);
   assert.equal(menuOpen({ querySelector: () => null }), false);
 });
+test("candidates normalize to hint first, dedupe, drop empties and cap at three", async () => {
+  const { candidatesOf } = (await loadBundle()).mod.__internals;
+  assert.equal(candidatesOf(null), null);
+  assert.equal(candidatesOf({ hint: "" }), null);
+  assert.equal(candidatesOf({ hint: 7 }), null);
+  assert.deepEqual(candidatesOf({ hint: "a" }), ["a"]);
+  assert.deepEqual(candidatesOf({ hint: "a", hints: [] }), ["a"]);
+  assert.deepEqual(candidatesOf({ hint: "a", hints: ["a", "b", "c", "d"] }), ["a", "b", "c"], "capped at three");
+  assert.deepEqual(candidatesOf({ hint: "a", hints: ["a", "a", "b", "b"] }), ["a", "b"], "duplicates dropped");
+  assert.deepEqual(candidatesOf({ hint: "a", hints: ["a", "", 3, "b"] }), ["a", "b"], "non-strings dropped");
+});
