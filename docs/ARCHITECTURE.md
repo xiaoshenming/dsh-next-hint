@@ -33,16 +33,20 @@
    ∧ 用户没有正在输入法组合 —— 任一不满足就不发请求。
 3. 请求：`POST /api/next-hint`，body `{ sessionId, locale }`。**不传会话原文。**
 4. 取样（`src/context.mjs`，纯函数）：宿主按 `sessionId` 取最近 2-4 轮用户/助手文本 + 工作区名，裁到 `maxInputBytes`。
-5. 生成（`src/generate.mjs`）：一笔独立请求（system 要求只输出一句可直接发送的话），
-   长度受 `maxHintChars`，超时 `timeoutMs`；路由默认跟随会话最近一次请求的 `{ provider, model }`。
-6. 响应：`200 { hint }` / `204`（没有建议）/ `4xx`（拒绝：来源不对、会话不存在）。
+5. 生成（`src/generate.mjs`）：一笔独立请求（system 要求每行一条可直接发送的话，最多 `candidateCount` 条，默认 3），
+   每条长度受 `maxHintChars`，超时 `timeoutMs`；路由默认跟随会话最近一次请求的 `{ provider, model }`。
+   `cleanHints` 逐行清洗（去编号/引号、折空白、去重、截断、丢弃 NONE）。
+6. 响应：`200 { hint, hints }`（`hints[0] === hint`）/ `204`（没有建议）/ `4xx`（拒绝：来源不对、会话不存在）。
    带 `stream: true` 时改走分块 NDJSON：`src/generate.mjs` 每来一个 chunk 调 `onPartial`，
-   `src/stream.mjs` 清洗 + 约 90ms 节流写一行 `{"hint":"…"}`；结束时写最终句，失败则写 `{"hint":""}` 清空。
+   `src/stream.mjs` 清洗 + 约 90ms 节流写一行 `{"hint":"…"}`（第一条候选渐长）；结束时写最终行 `{"hint":…,"hints":[…]}`，
+   失败则写 `{"hint":"","hints":[]}` 清空。
 7. 渲染：建议条出现（`aria-live="polite"`，流式时随 chunk 逐段变长 —— 占位组件用
-   `useSyncExternalStore` 订阅 `visible`，只有「无 → 有」才重新选举 chain 条目）；用户开始打字 / 切换会话 / 采纳 → 消失。
-   `Esc` 收起（本轮不再出现）；同一轮内打完字删空、或切回会话，用 `sessionId → hint` 的记忆重画，
-   不再请求模型（0.2.0）。输入法组合期守卫见 [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) C5。
-8. 采纳：`captureInsertion()` 取当前位置 → `insertText(hint, span)` → 成功则收起建议条并把焦点交回编辑器。
+   `useSyncExternalStore` 订阅 `visible`（`{ text, index, total }`），只有「无 → 有」才重新选举 chain 条目，
+   候选切换 / 流式增长只 `notify()`）；多条候选时尾部显示 `2/3` 与 `Alt+↑↓` 提示；
+   `Alt+↑/↓` 在当前候选间循环切换（不重新请求）。用户开始打字 / 切换会话 / 采纳 → 消失。
+   `Esc` 收起（本轮不再出现）；同一轮内打完字删空、或切回会话，用 `sessionId → { hints, index }` 的记忆重画，
+   不再请求模型（0.2.0；0.5.0 起记住完整候选表与当前下标）。输入法组合期守卫见 [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) C5。
+8. 采纳：`captureInsertion()` 取当前位置 → `insertText(hints[index], span)` → 成功则收起建议条并把焦点交回编辑器。
 
 ## 3. 宿主半边职责
 
@@ -61,10 +65,11 @@
 | 结算判定 | `session.running` + `input.state` 快照；判定不通过就不发请求 |
 | 会话绑定 | 只对「当前可见会话」请求与渲染（槽位把 `sessionId` 注进来） |
 | 灰字 | 官方 chain 槽 `conversation.input.placeholder`：`select` 只读 `visible` Map，见 `5 / AD-0006；不抢焦点、不改输入卡高度 |
-| 采纳 | `captureInsertion()` → `insertText()`；`draftRev` 失效就静默放弃（用户已经在打字了） |
+| 采纳 | `captureInsertion()` → `insertText()`，插入当前显示的候选；`draftRev` 失效就静默放弃（用户已经在打字了） |
+| 候选切换 | 幽灵在场、焦点在输入框、无候选菜单、非组合期：`Alt+↑/↓` 循环；单候选不抢键 |
 | 取消 | 用户开始打字 / 切会话 / 停用插件 → `AbortController.abort()` |
-| 记忆 | 成功画出的提示按 `sessionId` 记住；清空草稿或切回会话时直接重画；新一轮开始即删除 |
-| 键盘 | `Tab` 采纳（候选菜单 / IME 时让键）；`Esc` 收起本轮提示（不 preventDefault，宿主自己的 Esc 照常） |
+| 记忆 | 成功画出的候选（完整列表 + 下标）按 `sessionId` 记住；清空草稿或切回会话时直接重画；新一轮开始即删除 |
+| 键盘 | `Tab` 采纳（候选菜单 / IME 时让键）；`Esc` 收起本轮提示（不 preventDefault，宿主自己的 Esc 照常）；`Alt+↑/↓` 切换候选 |
 | 清理 | 卸载时删掉 DOM、`<style>`、监听器与在飞请求（走 `ctx.effect` 归还） |
 
 ## 5. UI 放置（AD-0005，取代 AD-0003）
@@ -116,14 +121,17 @@ input.actions.insertText(text, span);             // 返回 true 才算成功
 | `enabled` | boolean | `true` | 总开关 |
 | `provider` / `model` | string | 空 = 跟随会话最近一次主请求的路由（`session.requestContext()`） | 两者必须同时给或同时空 |
 | `maxTurns` | number | 3 | 1–8 |
-| `maxInputBytes` | number | 8000 | ≥ 512 |
-| `maxOutputTokens` | number | 128 | ≥ 32 |
-| `maxHintChars` | number | 48 | 8–200，生成后再次截断 |
-| `timeoutMs` | number | 8000 | 1000–60000 |
+| `candidateCount` | number | 3 | 1–3；一次请求最多产出几条候选，`Alt+↑/↓` 循环 |
+| `maxInputBytes` | number | 4000 | ≥ 512（0.5.0 起由 8000 下调） |
+| `maxOutputTokens` | number | 160 | ≥ 32（0.5.0 起由 128 上调，给三候选留余量） |
+| `maxHintChars` | number | 48 | 8–200，每条候选生成后再次截断 |
+| `timeoutMs` | number | 15000 | 1000–60000 |
 | `perSessionCooldownMs` | number | 0（每轮都出） | ≥ 0 |
 | `locale` | `auto` / `zh` / `en` | `auto` | 跟随 locale 服务 |
 
-> 配置项以 `Config`（schemastery）声明，官方设置页会自动生成表单 —— 与 `dsh-session-title-first-prompt-llm` 同款。
+> 配置项以 `Config`（schemastery）声明，全部有默认值。**0.3.0-rc.4 的 Plugin Manager 不会从 schema 自动生成表单**：
+> 只有 `.volatile()` 字段会被 settings 服务投影，插件还需在客户端注册 `plugins.row.config` / `plugins.bundle.config`
+> （经 `ctx.configForms` 读写）—— 见 [RESEARCH.md](RESEARCH.md) 4.11。配置目前通过插件行的 profile 配置生效；设置页见 TASKS S-13。
 
 ## 9. 安全与隐私
 

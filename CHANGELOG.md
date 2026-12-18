@@ -3,6 +3,61 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- **Multi-candidate hints.** One auxiliary call now asks for up to `candidateCount` (default 3, range 1–3)
+  different next messages, one per line; `src/generate.mjs` cleans them with `cleanHints` (strip numbering/
+  bullets/quotes, collapse whitespace, drop NONE-like and runaway lines, dedupe, cap each to `maxHintChars`).
+  `Alt+ArrowDown` / `Alt+ArrowUp` cycle the shown candidates in the composer (wrap-around, no new model call);
+  the ghost shows a `2/3` counter and a cycle hint when more than one candidate exists. `Tab` accepts the
+  current candidate; the per-session cache remembers the list and the chosen index. A single candidate behaves
+  exactly as before and Alt+arrows stay untouched when there is nothing to cycle.
+- **Plugin Manager display metadata** for DSH 0.3.0+: `locale/en.json` and `locale/zh.json` carry
+  `meta.title` / `meta.description` / `meta.detail`; an original `icon.svg` and a single feature illustration
+  (`docs/preview.svg`) shown by `docs/DETAIL.md` / `docs/DETAIL.zh.md`. `package.json` exports
+  `./locale/*.json` and `./icon` and packs `locale` and `icon.svg` in `files`.
+- `src/instruction.mjs`: the system instruction asks for `candidateCount` distinct ready-to-send next
+  messages (one per line, most useful first) when more than one candidate is requested; the single-candidate
+  wording is unchanged. Re-exported from `plugin/routes.mjs`.
+- `candidateCount` configuration key (1–3, default 3).
+
+### Changed
+
+- Response contract (backward compatible): JSON 200 is `{ hint, hints }` with `hints[0] === hint`; streamed
+  NDJSON keeps partial lines `{"hint":"..."}` for the growing first candidate and ends with
+  `{"hint":"...","hints":[...]}` (an empty `{"hint":"","hints":[]}` clears). Request bodies are unchanged.
+- Budget defaults: `maxInputBytes` 8000 → 4000 and `maxOutputTokens` 128 → 160 (headroom for three candidates,
+  offset by a smaller input window).
+- The placeholder component reads `{ text, index, total }` from the `visible` store; streaming growth and
+  candidate cycling call `notify()` only — the chain entry is re-registered on the empty → non-empty transition.
+
+### Fixed
+
+- The `conversation.input.placeholder` chain entry is registered with `priority: 50` instead of `order: 50`.
+  DSH's chain selector sorts by `priority` only (`order` is a list-slot field), so the old option was inert.
+
+### Verified
+
+- DSH `0.3.0-rc.4` installed build (`app.asar`): every seam used here is present — the placeholder chain slot
+  (`select(owner)` → `{ text, index, total }`, `null` declines), dock list slot, `captureInsertion` / `insertText`
+  with the revision guard, `[data-composer-composing]`, `sessions.list` `byId[id].running`, `requestContext()`,
+  `ctx.llm.prepareCall` + `BlockAssembler` + `createUserMessage`, and `webServer.register`'s admitted `peer`.
+  Plugin Manager metadata hooks (`locale/*.json` via exports, `./icon`, bundle detail document through
+  `meta.detail`) confirmed in `dsh-app-boot/src/package-meta.ts` and `dsh-plugin-detail/src/document.ts`.
+- `Alt+ArrowUp/Down` is unbound in the DSH composer keymap (history requires `!event.altKey`); the candidate
+  menu still owns arrows while it is open.
+- Live probe on an isolated DSH `0.3.0-rc.4` web host (fresh `DSH_HOME`, local link install of this tree):
+  login 303; POST without a cookie -> 401; cookie + GET -> 405; cookie + bogus session -> 404;
+  cookie + empty session id -> 400.
+
+### Tests
+
+- 106 green: multi-line cleaning and caps, candidate-aware instruction, JSON/stream final `hints` payloads,
+  config defaults, Alt+Arrow cycling (wrap, single-candidate no-op, focus/IME/menu guards), counter rendering,
+  remembered index restore, metadata exports.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

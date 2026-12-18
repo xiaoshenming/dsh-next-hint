@@ -61,15 +61,16 @@
 | S-10 | refused insertion 后隐藏 stale ghost | Stijnus 1.2.2 | ✅ 0.1.5 |
 | S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | ✅ Esc 0.2.0；中止后重试一次 0.3.1 |
 | S-12 | 切回会话恢复灰字（按会话缓存） | Amir 0.7.x | ✅ 0.2.0（按 sessionId 记忆；新一轮开始作废） |
-| S-13 | 设置页（schemastery Config → UI） | 三家 | ⬜ |
+| S-13 | 设置页：`.volatile()` 字段 + `plugins.row.config`（key `dsh-next-hint#next-hint`）+ `ctx.configForms` 读写（0.3.0-rc.4 不自动生成 Config 表单，见 RESEARCH 4.11） | 三家 | ⬜ |
 | S-14 | npm 发布 + 自定义市场索引 | Stijnus / jabingu | ⬜ |
-| S-15 | 多候选循环（Alt+↑/↓） | Stijnus 1.2.x | ⬜ |
+| S-15 | 多候选循环（Alt+↑/↓） | Stijnus 1.2.x / #14703 / #12752 | ✅ 0.5.0（一次调用最多 3 条，AD-0007） |
 | S-16 | 用量 / 费用统计 | jabingu 0.1.x | ⬜ |
 | S-17 | 单一 draft 真值重构 | honlnk #6313 | ⬜ |
-| S-18 | 预算下调（128→96 token；8000→4000 bytes） | jabingu / Amir | ⬜ |
+| S-18 | 预算下调 | jabingu / Amir | ✅ 0.5.0（输入 8000→4000 字节；输出 128→160 token，给三候选留余量） |
 | S-19 | 迁到官方 `conversation.input.placeholder` chain 槽（0.3.0+） | #14703 / 0.3.0 release notes | ✅ 0.3.0（AD-0006） |
 | S-20 | 0.3.0 鉴权迁移：用 webserver 传进来的 Peer | 0.3.0 实测 | ✅ 0.2.0 |
 | S-21 | 渐进式灰字：宿主流式 NDJSON + 客户端逐段更新 | 用户提问（Claude 渐进效果） | ✅ 0.4.0 |
+| S-22 | Plugin Manager 展示元数据：`locale` meta + `icon.svg` + `DETAIL`/`preview.svg` | DSH 0.3 官方插件文档（host-plugin / plugin-details / artwork） | ✅ 0.5.0 |
 
 ## 阶段 4 · 发布
 

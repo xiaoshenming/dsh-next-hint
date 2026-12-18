@@ -1,5 +1,7 @@
 # dsh-next-hint
 
+[![CI](https://github.com/xiaoshenming/dsh-next-hint/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaoshenming/dsh-next-hint/actions/workflows/ci.yml)
+
 > 一轮对话结束，输入框里自己浮出一句「接下来可以问什么」。**Tab 采纳，绝不自动发送。**
 
 DeepSeek Harness 插件。对应 Claude Code / Claude Desktop 那种「回合结束后给下一步建议」的体验 ——
@@ -11,6 +13,8 @@ DeepSeek Harness 插件。对应 Claude Code / Claude Desktop 那种「回合结
 └────────────────────────────────────────────────────────────┘
                      ↑ 草稿为空时才出现；你一打字它就消失
 ```
+
+![空的输入框里浮出一句淡淡的下一句建议，带候选圆点与 Tab、Alt+↑/↓ 键帽](docs/preview.svg)
 
 ## 为什么值得装
 
@@ -54,22 +58,29 @@ dsh plugin --profile web add "github:xiaoshenming/dsh-next-hint#main"
 
 | 时刻 | 你会看到 |
 | --- | --- |
-| 一轮结束、输入框是空的 | 第一行浮出一句灰字 + 右端 `Tab 采纳` |
-| 光标在输入框里，按 `Tab` | 整句写进草稿，光标落在句末，**不发送** |
+| 一轮结束、输入框是空的 | 第一行浮出一句灰字 + 右端 `Tab 采纳`；流式请求边写边变长 |
+| 有多条候选（默认 3 条） | 尾部多出 `1/3` 计数与 `Alt+↑↓ 换一条` 提示 |
+| 光标在输入框里按 `Alt+↓` / `Alt+↑` | 在同一笔调用给出的候选间循环切换（可回绕），不重新请求模型 |
+| 光标在输入框里按 `Tab` | **当前显示的**那条写进草稿，光标落在句末，**不发送** |
 | 你开始打字 | 灰字立刻消失 |
 | 灰字在场时按 `Esc` | 收起这条建议，本轮不再出现；下一轮重新给 |
-| 打了字又删空 | 同一条灰字回来 —— 不重新请求模型 |
-| 切到别的会话 | 灰字跟着清掉；切回这个会话会恢复同一条 |
+| 打了字又删空 | 同一组候选、同一个下标回来 —— 不重新请求模型 |
+| 切到别的会话 | 灰字跟着清掉；切回这个会话会恢复同一组候选与下标 |
 | 模型两次都没给出建议 / 超时 / 没配路由 | 什么都没有（这就是正确行为） |
 
 模型偶尔会想回一句「没什么可建议的」。插件不会就此作罢：它立刻用更严格的指令**再问一次**，
 两次都不给才安静下来 —— 一次拒答不该让整轮空着。
 
 Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜单打开时，Tab 仍然是菜单的键。
+`Alt+↑/↓` 也只在灰字在场、焦点在输入框、没有候选菜单、且不在输入法组合期时生效；
+只有一条候选时完全不抢这个键。
 
 ## 配置
 
-设置 → 插件 → dsh-next-hint。全部有默认值，不配也能用。
+由插件的 `Config` schema 声明，全部有默认值，不配也能用。
+DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字段加 `.volatile()` 并注册
+`plugins.row.config` 页面），所以覆盖值写在 profile 配置层的插件行 `config` 里。
+设置页见 [TASKS.md](docs/TASKS.md) S-13。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
@@ -77,8 +88,9 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 | `provider` / `model` | 空 | 空 = 跟随会话最近一次请求的路由；要指定就两个一起给 |
 | `locale` | `auto` | 建议用哪种语言写 |
 | `maxTurns` | `3` | 采样最近几轮 |
-| `maxInputBytes` | `8000` | 送进辅助请求的字节上限 |
-| `maxOutputTokens` | `128` | 输出 token 上限 |
+| `candidateCount` | `3` | 每次请求最多产出几条候选（1–3），`Alt+↑/↓` 循环 |
+| `maxInputBytes` | `4000` | 送进辅助请求的字节上限 |
+| `maxOutputTokens` | `160` | 输出 token 上限（给三条候选留余量） |
 | `maxHintChars` | `48` | 建议长度上限（超出截断，跑偏成一段话就整条丢弃） |
 | `timeoutMs` | `15000` | 单次调用超时 |
 | `perSessionCooldownMs` | `0` | 每会话冷却；默认每轮都给 |
@@ -93,8 +105,8 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 宿主      loopback + 同源校验 → 单飞 + 冷却
           └─ ctx.sessions.get(id).deriveMessages()      ← 最近几轮文本
           └─ ctx.llm.prepareCall(...)                   ← 一笔独立请求，最低推理档
-          └─ 200 { hint } / 204（静默，带 x-next-hint-reason）
-浏览器  在输入框第一行画灰字 → Tab → input.actions.captureInsertion() + insertText()
+          └─ 200 { hint, hints } / 204（静默，带 x-next-hint-reason）
+浏览器  在输入框第一行画灰字 → Tab 采纳当前候选 → input.actions.captureInsertion() + insertText()
 ```
 
 几个刻意为之的地方：
@@ -105,8 +117,10 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
   开了 `stream` 时是一次请求 + 分块 NDJSON：宿主边收模型输出边写行（~90ms 节流），灰字在输入框里逐段变长，
   流结束落定整句；没有第二条连接、没有轮询。
 - **全程走官方槽位。** 引擎挂在 `conversation.composer.dock` 的隐藏锚点上；灰字本身是
-  composer 的 `conversation.input.placeholder` chain 槽的一个条目（`select(owner)` → `{ text }`），
+  composer 的 `conversation.input.placeholder` chain 槽的一个条目（`select(owner)` → `{ text, index, total }`），
   由 composer 自己在空输入框的占位区画出来。卸载时条目、监听器、在飞请求一起还回去。
+- **一笔调用多条候选。** 指令要求最多三条可直接发送的下一句、每行一条；`cleanHints` 逐行清洗，
+  浏览器用 `Alt+↑/↓` 循环。流式阶段仍跟随第一条候选渐长，剩余候选由最终行一次补齐。
 - **辅助请求跟会话标题插件同一套路**：独立 system instruction、独立超时、最低推理档，
   失败不影响主对话。
 
@@ -114,7 +128,8 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 
 同类现在有**四家**，另有一个场景互补的插件；同类**优先只装一个**：
 
-- **本插件**（你正在看的这个）：官方 dock 槽位 + 宿主无状态路由；Tab 采纳、切走即丢。
+- **本插件**（你正在看的这个）：官方 placeholder chain 槽位 + 宿主无状态路由；流式灰字、
+  最多三条候选可 `Alt+↑/↓` 切换、Esc、按会话恢复，并带官方 Plugin Manager 元数据与图标。
 - [Composer predictions（`dsh-composer-prediction`）](https://github.com/deepseek-ai/deepseek-harness/discussions/10053)：
   同款；overlay 槽位、按会话缓存、Esc、设置页。0.7.7 起检测到本插件会暂停自己（我们优先）。
 - [Composer Predictions（`dsh-composer-predictions`）](https://github.com/deepseek-ai/deepseek-harness/discussions/10769)：
@@ -130,9 +145,12 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 - 要求 **DSH >= `0.3.0-rc.1`**：灰字走官方 `conversation.input.placeholder` chain 槽（AD-0006）。
   宿主半边依赖 `ctx.llm` / `ctx.sessions` / `ctx.webServer.register` 与 webserver 传入的 Peer；
   浏览器半边依赖 `conversation.composer.dock`（引擎锚点）、输入框 facade、`[data-composer-composing]` 与那个 placeholder 槽。
-- 对已安装的 **`0.3.0-rc.1`** 做过发行版扫描（`app.asar`）+ 隔离 web 宿主实测：
-  接缝都还在，而且修掉了 0.3.0 的鉴权变化（webserver 现在直接把已鉴权的 Peer 传给 handler）。
-  实测：无 cookie → 401；带 cookie + 假 session → 404；空 sessionId → 400。
+- 对已安装的 **`0.3.0-rc.4`** 做过发行版扫描（`app.asar`，2026-12-18）：本插件用到的接缝全在，
+  包括 `conversation.input.placeholder` chain 槽（改用 chain 真正读取的 `priority` 注册）与
+  Plugin Manager 元数据挂载点。并在隔离的 0.3.0-rc.4 web 宿主上实测（全新 home + link 安装）：
+  无 cookie → 401；带 cookie GET → 405；带 cookie + 假 session → 404；空 sessionId → 400。
+- Plugin Manager 展示：`locale/en.json` / `locale/zh.json` 提供标题与描述（bundle 详情页含
+  `docs/preview.svg` 示意图），`icon.svg` 为图标。
 - 版本仍是 `0.x`：上游一旦改这些缝，灰字可能先坏 —— 槽位或锚点找不到时会安静地不出。
 - 远端（非 loopback）来源会被路由直接拒绝。
 - 官方哪天内置了这能力，本插件可以干净停用 —— 我们不假设「只有我能写输入框」。
@@ -140,7 +158,7 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 ## 开发
 
 ```bash
-node --test      # 49 条，只用 node:test，零运行时依赖
+node --test      # 106 条，只用 node:test，零运行时依赖
 ```
 
 纯逻辑在 `src/`（不 import cordis、不 import 官方包、不碰 DOM），接缝在 `plugin/`。

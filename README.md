@@ -1,5 +1,7 @@
 # dsh-next-hint
 
+[![CI](https://github.com/xiaoshenming/dsh-next-hint/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaoshenming/dsh-next-hint/actions/workflows/ci.yml)
+
 > When a turn ends, the composer suggests the next message by itself.
 > **Tab accepts, nothing is ever sent.**
 
@@ -13,6 +15,8 @@ composer: visible, undoable, and never on the return key.
 └────────────────────────────────────────────────────────────┘
                      ↑ only while the draft is empty; typing dismisses it
 ```
+
+![A faint next-message suggestion in an empty composer, with candidate dots and keycaps for Tab and Alt+Up/Down](docs/preview.svg)
 
 ## Why install it
 
@@ -61,23 +65,31 @@ Restart the app once — plugins join the roster at boot.
 
 | Moment | What happens |
 | --- | --- |
-| A turn settles, draft is empty | One grey line at the composer's first line, `Tab accept` on the right |
-| `Tab` with focus in the composer | The sentence lands in the draft, caret at its end, **not sent** |
+| A turn settles, draft is empty | One grey line at the composer's first line, `Tab accept` on the right; it streams in as the call writes |
+| Several candidates (the default: three) | A `1/3` counter and `Alt+↑↓ to switch` join the line |
+| `Alt+↓` / `Alt+↑` with focus in the composer | Cycles the candidates from the same call, wrapping; no second request |
+| `Tab` with focus in the composer | The current candidate lands in the draft, caret at its end, **not sent** |
 | You start typing | The ghost disappears |
 | `Esc` while the ghost is shown | Dismissed for this turn; the next turn offers again |
-| You type, then clear the draft | The same ghost returns — no second model call |
-| You switch sessions | The ghost is dropped; switching back restores the same one |
+| You type, then clear the draft | The same candidates return, at the same index — no second model call |
+| You switch sessions | The ghost is dropped; switching back restores the same candidates and index |
 | Two declines / timeout / no route | Nothing at all — the correct outcome |
 
 A model that answers "nothing to suggest" is asked once more with a stricter
 instruction before the plugin gives up: one refusal never blanks the whole turn.
 
 Tab only fires when no candidate menu owns it: with the `/` or `@` menu open,
-Tab still belongs to the menu.
+Tab still belongs to the menu. `Alt+↑/↓` cycles only while a ghost is on screen, focus is
+in the composer, no candidate menu is open, and the composer is not in an IME composition;
+with a single candidate the arrows are left alone.
 
 ## Configuration
 
-Settings → Plugins → dsh-next-hint. Every key has a default; nothing is required.
+Declared by the plugin's `Config` schema; every key has a default, so nothing is required.
+DSH 0.3.0-rc.4 does **not** render a form from `Config` yet (a plugin has to mark fields
+`.volatile()` and register a `plugins.row.config` page), so an override goes into the plugin
+row's `config` in your profile's configuration layer. A settings page is tracked in
+[TASKS.md](docs/TASKS.md) S-13.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -85,8 +97,9 @@ Settings → Plugins → dsh-next-hint. Every key has a default; nothing is requ
 | `provider` / `model` | empty | Empty follows the session's last route; set both or neither |
 | `locale` | `auto` | Language of the suggestion |
 | `maxTurns` | `3` | Exchanges sampled |
-| `maxInputBytes` | `8000` | Input budget for the auxiliary request |
-| `maxOutputTokens` | `128` | Output token cap |
+| `candidateCount` | `3` | Candidates per request (1–3); `Alt+↑/↓` cycles them |
+| `maxInputBytes` | `4000` | Input budget for the auxiliary request |
+| `maxOutputTokens` | `160` | Output token cap (headroom for three candidates) |
 | `maxHintChars` | `48` | Hint length cap; a paragraph is dropped, a long sentence truncated |
 | `timeoutMs` | `15000` | Per-call timeout |
 | `perSessionCooldownMs` | `0` | Per-session cooldown; default suggests every turn |
@@ -102,8 +115,8 @@ browser   session.running true → false, draft empty
 host      loopback + origin check → single flight + cooldown
             └─ ctx.sessions.get(id).deriveMessages()      ← recent turns
             └─ ctx.llm.prepareCall(...)                   ← one decoupled call, cheapest effort
-            └─ 200 { hint } / 204 (silent, with x-next-hint-reason)
-browser  paint the ghost on line one → Tab → input.actions.captureInsertion() + insertText()
+            └─ 200 { hint, hints } / 204 (silent, with x-next-hint-reason)
+browser  paint the ghost on line one → Tab inserts the current candidate via captureInsertion() + insertText()
 ```
 
 Deliberate choices:
@@ -117,9 +130,13 @@ Deliberate choices:
   cache. Cancelling is `AbortController.abort()`.
 - **Official slots all the way down.** The engine hangs off a hidden anchor in
   `conversation.composer.dock`; the ghost itself is an entry in the composer's
-  `conversation.input.placeholder` chain slot (`select(owner)` → `{ text }`), so the
+  `conversation.input.placeholder` chain slot (`select(owner)` → `{ text, index, total }`), so the
   composer draws it in its own empty-editor placeholder. Unmounting removes the
   entries, the listeners, and the in-flight request.
+- **Several candidates per call.** The instruction asks for up to three ready-to-send next
+  messages, one per line; `cleanHints` cleans them and the browser cycles them with
+  `Alt+↑/↓`. Streaming still follows the first candidate, so the line grows while the rest
+  of the list arrives in the final stream line.
 - **The auxiliary call follows the session-title recipe**: its own system
   instruction, its own timeout, the cheapest reasoning level, and a failure that
   cannot touch the main conversation.
@@ -128,8 +145,9 @@ Deliberate choices:
 
 Four same-kind plugins now exist, plus one complementary tool; **prefer one same-kind**:
 
-- **This plugin**: official dock slot and a stateless host route; Tab accepts, the offer is
-  dropped on a session switch.
+- **This plugin**: official placeholder chain slot and a stateless host route; streaming
+  text, up to three candidates with `Alt+↑/↓`, Esc, per-session restore, Plugin Manager
+  metadata and icon.
 - [Composer predictions (`dsh-composer-prediction`)](https://github.com/deepseek-ai/deepseek-harness/discussions/10053):
   same idea; overlay slot, per-session cache, Esc, settings page. From 0.7.7 it detects this
   plugin and pauses itself (this plugin wins).
@@ -150,10 +168,14 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
   `ctx.sessions`, `ctx.webServer.register` and the webserver's admitted Peer; the browser
   half needs `conversation.composer.dock` (engine anchor), the composer input facade,
   `[data-composer-composing]` and that placeholder slot.
-- Verified against the installed **`0.3.0-rc.1`** build (`app.asar`) and live on an isolated
-  web host: all seams present, the 0.3.0 admission change is handled (the webserver passes
-  the admitted Peer to the handler). Live checks: no cookie -> 401, cookie + bogus session
-  -> 404, empty session id -> 400.
+- Verified against the installed **`0.3.0-rc.4`** build (`app.asar`, 2026-12-18): every seam
+  this plugin uses is present, including the `conversation.input.placeholder` chain slot
+  (registered with `priority`, which chain ordering actually reads) and the Plugin Manager
+  metadata hooks. Also exercised live on an isolated 0.3.0-rc.4 web host (fresh home, local
+  link install): no cookie -> 401, cookie + GET -> 405, cookie + bogus session -> 404,
+  empty session id -> 400.
+- Plugin Manager listing: `locale/en.json` / `locale/zh.json` provide title and description
+  (plus the bundle detail document with `docs/preview.svg`), and `icon.svg` is the icon.
 - Still `0.x`: if upstream moves those seams, the ghost breaks first — a missing slot or
   anchor means no ghost, silently.
 - Requests from outside loopback are refused by the route.
@@ -163,7 +185,7 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
 ## Development
 
 ```bash
-node --test      # 49 tests, node:test only, zero runtime dependencies
+node --test      # 106 tests, node:test only, zero runtime dependencies
 ```
 
 Pure logic lives in `src/` (no cordis, no official packages, no DOM); seams live

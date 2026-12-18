@@ -69,6 +69,18 @@ test("browser half registers one module factory", () => {
   assert.match(client, /compositionstart/, "a starting composition dismisses the ghost");
 });
 
+test("plugin manager display metadata is exported", () => {
+  assert.equal(pkg.exports["./icon"], "./icon.svg");
+  assert.equal(pkg.exports["./locale/*.json"], "./locale/*.json");
+  for (const rel of ["icon.svg", "locale/en.json", "locale/zh.json", "docs/DETAIL.md", "docs/DETAIL.zh.md", "docs/preview.svg"]) {
+    assert.ok(existsSync(path.join(root, rel)), rel + " is missing");
+  }
+  const en = JSON.parse(readFileSync(path.join(root, "locale/en.json"), "utf8"));
+  assert.ok(en.meta?.title && en.meta?.description, "meta.title and meta.description are set");
+  assert.ok(existsSync(path.join(root, en.meta.detail)), "meta.detail points at an existing document");
+  assert.ok(pkg.files.includes("locale") && pkg.files.includes("icon.svg"), "packaged files include metadata");
+});
+
 test("documentation set is present", () => {
   for (const rel of [
     "docs/PLAN.md",
@@ -84,6 +96,8 @@ test("documentation set is present", () => {
     "docs/adr/0003-ui-placement.md",
     "docs/adr/0004-client-triggered-request.md",
     "docs/adr/0005-rendering-seams.md",
+    "docs/adr/0006-official-placeholder-slot.md",
+    "docs/adr/0007-multi-candidate-hints.md",
     "skills/dsh-next-hint-update/SKILL.md",
   ]) assert.ok(existsSync(path.join(root, rel)), rel + " is missing");
 });

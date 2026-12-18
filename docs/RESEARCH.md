@@ -338,11 +338,54 @@ input.insertReference(quoteChip, { start, end, draftRev });
 **同一版 release notes 里的新官方接缝（还没用，TASKS S-19）**
 
 `conversation.input.placeholder`：`kind: "chain"`, `scope: "session"`, `inline: true`。注册选项
-`select: (owner) => unknown | null`（按 order 升序试，第一个非 null 胜出，值作为组件的 `matched` prop）；
+`select: (owner) => unknown | null`（按 priority 升序试，第一个非 null 胜出，值作为组件的 `matched` prop；4.10 原文写的 order 有误，4.11 已更正）；
 `owner` 是 `{ sessionId }`。渲染条件 `draft === '' && attachments.length === 0 && !claimActive`，
 走 `renderSlotChain("conversation.input.placeholder", { sessionId: placeholderSessionId }, { fallback: placeholderText })`。
 组件拿到的标准 props 有 `sessionId` / `useInput` / `inputActions` / `useSessionStatus` 等。
 —— 这就是「不改草稿、在空输入框里显示会话级 inline hint」的官方写法；**0.3.0 已采用**（AD-0006）。
+
+### 4.11 复核（`0.3.0-rc.4`，2026-12-18）：接缝全在，四条新事实
+
+> 复核方式：读已安装发行版 `app.asar`（`dsh/package.json` → `0.3.0-rc.4`）的源码；静态扫描，未在 rc.4 上跑真机 GUI。
+
+**接缝**：4.10 里的每一条在 rc.4 都还在：`conversation.input.placeholder`（chain / session / inline；
+`owner = { sessionId }`；`select` 返回 `null` 才让位、非 null 值作为组件的 `matched` prop）、
+`conversation.composer.dock`（list）、`captureInsertion()` / `insertText(text, span)`（`frozen(phase) || disposed`
+与 `draftRev` 守卫不变）、`data-composer-composing` / `data-composer-placeholder` / `data-composer-overlay` /
+`data-input-scroll`、`sessions.list` 快照 `byId[id].running`、`requestContext()`（`{ provider, model, contextWindow?, systemPromptUpdate? }`）、
+`ctx.llm.prepareCall(config, signal, configure)` + `BlockAssembler` + `createUserMessage`、
+`webServer.register` 的第三参 `peer` 与默认 `auth: "required"`。`ctx.connection.admit(req)` 在 rc.4 改为构造期捕获
+`connection.authentication`（不再需要插件注入它；我们仍只在 0.2.x 无 `peer` 时回退 `admit`）。
+
+**新事实 1：chain 槽按 `priority` 排序，不读 `order`。**
+`dsh-client-ui-slots/src/client/index.ts`：chain 排序 `(a.options.priority ?? 0) - (b.options.priority ?? 0)`，
+chain 注册选项是 `{ select, priority? }`。此前 `order: 50` 对 chain 是惰性字段 —— 0.5.0 改为 `priority: 50`，
+并在 `tests/client/placeholder.test.mjs` 钉住；`select` 返回 `null` 表示放弃（返回 `undefined` 会被选中），我们一直返回 `null`。
+
+**新事实 2：Plugin Manager 展示元数据（rc.4 已实装）。**
+- `dsh-app-boot/src/package-meta.ts`：`locale/en.json` 等通过 **package exports** 解析（`${specifier}/locale/en.json`）；
+  `locale/` 目录里每个 `*.json` 的 `meta.title` / `meta.description` 都会被读。未被 `exports` 覆盖的 locale 文件会让
+  `readPluginMeta` 报错并丢显示文字。
+- 图标：`package.json` 的 `icon` 字段或导出的 `${specifier}/icon`；仅 svg/png/jpg/jpeg/webp，≤ 256 KiB。
+- 详情文档（bundle 页）：`dsh-plugin-detail/src/document.ts` 按语言链（zh-CN → zh → en）读 `locale/<lang>.json` 的
+  `meta.detail`，Markdown 里的相对图片相对文档目录解析；`readBundleDetail` / `/api/plugin-manager/detail-file` 渲染，
+  限制 `detailMaxBytes` 1 MiB、`detailImageMaxBytes` 5 MiB。0.5.0 已落 `locale/{en,zh}.json`、`icon.svg`、
+  `docs/DETAIL{,.zh}.md` + `docs/preview.svg`，并在 `package.json` 导出 `./locale/*.json` 与 `./icon`。
+
+**新事实 3：设置表单不是 `Config` 自动生成的。**
+`dsh-settings` 的 `volatileForm()` 只投影 `.volatile()` 字段；rc.4 里没有任何客户端从 schema 自动生成表单
+（`autoGenerate` 只是标志位）。插件要配置页需：(a) 给 Config 字段加 `.volatile()`；
+(b) 客户端向 `plugins.row.config`（key `<包名>#<row id>` = `dsh-next-hint#next-hint`）或 `plugins.bundle.config`
+（key = 包名）注册表单，通过 `ctx.configForms.get(entryId)` 的 `getSnapshot / subscribe / set / unset / mutate` 读写。
+→ 我们的 `Config` 目前不会出现在任何设置页（README 已据实改写；实现留在 TASKS S-13）。
+
+**新事实 4（顺带）：token usage 可读。**
+`BlockAssembler.usage`（来自 `{ type: "usage", usage }` chunk，先于 finish）给出
+`{ inputTokens, outputTokens, totalTokens?, cacheReadTokens?, cacheWriteTokens?, reasoningTokens? }`；`finish` 不带 usage。
+留给 S-16 用量统计。
+
+**键位**：`dsh-client-ui-conversation/src/client/input/editor/keymap.ts` 的方向键历史在 `event.altKey` 时直接返回 false；
+包里没有 `Alt+ArrowUp/Down` 绑定；只有 `/`、`@` 菜单打开时 `arbitrate` 会先消费方向键（与我们的 `menuOpen` 守卫一致）。
 
 ## 5. 外部调研
 
