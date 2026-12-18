@@ -272,7 +272,7 @@ window.__ModuleLoader__.load({
           const install = () => {
             dispose?.();
             dispose = scope.slots.register({
-              name: "conversation.input.placeholder", id: SLOT_ID, order: 50, locale: NS,
+              name: "conversation.input.placeholder", id: SLOT_ID, priority: 50, locale: NS,
               select: (owner) => visible.get(owner?.sessionId) ?? null,
             }, PlaceholderHint);
           };

@@ -53,6 +53,8 @@ test("registers the official conversation.input.placeholder chain slot", async (
   assert.ok(entry, "the placeholder entry is registered");
   assert.equal(typeof entry.options.select, "function", "a chain entry carries select()");
   assert.equal(entry.options.locale, "next-hint");
+  assert.equal(entry.options.priority, 50, "chain ordering reads priority, not order");
+  assert.equal(entry.options.order, undefined);
   assert.equal(entry.options.select({ sessionId: "s1" }), null, "declines while no hint is visible");
   mod.__internals.visible.set("s1", { text: "run the tests", index: 1, total: 3 });
   assert.deepEqual(entry.options.select({ sessionId: "s1" }), { text: "run the tests", index: 1, total: 3 });
