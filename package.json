@@ -1,6 +1,6 @@
 {
   "name": "dsh-next-hint",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": false,
   "description": "DeepSeek Harness plugin that proposes the next prompt in the composer once a turn settles.",
   "type": "module",
@@ -28,13 +28,17 @@
   "exports": {
     ".": "./plugin/index.mjs",
     "./client": "./plugin/client.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "plugin",
     "src",
     "docs",
     "skills",
+    "locale",
+    "icon.svg",
     "cordis.patch.yml",
     "CHANGELOG.md",
     "README.md",
