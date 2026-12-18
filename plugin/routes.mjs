@@ -6,11 +6,14 @@
  * @module dsh-next-hint/routes
  */
 
-import { MAX_BODY_BYTES, ROUTE_PATH, parseHintRequest } from "../src/contracts/hint.mjs";
+import { MAX_BODY_BYTES, MAX_CANDIDATES, ROUTE_PATH, parseHintRequest } from "../src/contracts/hint.mjs";
 import { buildTranscript } from "../src/context.mjs";
 import { requestHint } from "../src/generate.mjs";
+import { systemInstruction } from "../src/instruction.mjs";
 import { createLedger } from "../src/trigger.mjs";
 import { createHintStream } from "../src/stream.mjs";
+
+export { systemInstruction };
 
 /** IPv4 loopback and its IPv4-mapped IPv6 form. */
 const LOOPBACK_V4 = /^127\./u;
@@ -149,27 +152,12 @@ export function resolveRoute(session, config) {
 const HINT_ATTEMPTS = 2;
 
 /**
- * System instruction for the hint call.
- * @param {"zh" | "en" | undefined} locale
- * @param {string} workspace
- * @param {number} maxChars
- * @param {number} [attempt] - 1 for the first ask, 2 after a refusal.
- * @returns {string}
+ * Clamp the configured candidate count to the frozen contract bounds.
+ * @param {unknown} value
+ * @returns {number}
  */
-export function systemInstruction(locale, workspace, maxChars, attempt = 1) {
-  const language = locale === "zh" ? "Simplified Chinese" : locale === "en" ? "English" : "the language of the conversation";
-  const lines = [
-    "You help a user of a coding assistant decide what to say next.",
-    `Write the single most useful next message the human could send, in ${language}.`,
-    "It must be a ready-to-send prompt from the human to the assistant, never a question to the human and never an explanation.",
-    `Keep it under ${maxChars} characters, one line, no quotes, no markdown, no bullet, no trailing punctuation other than what a sentence needs.`,
-    workspace === "" ? "" : `The workspace is ${workspace}.`,
-    "Prefer continuing the work in progress (verify a change, run its test, fix a failure, commit) over inventing new work.",
-    "Always answer with one concrete next message the human could send, even after a short or social turn.",
-    "Never decline, never explain, and never answer with a placeholder such as NONE.",
-  ];
-  if (attempt > 1) lines.push("Your previous reply was not a usable suggestion. Answer again with one concrete next message, and nothing else.");
-  return lines.filter((line) => line !== "").join("\n");
+function candidateCountOf(value) {
+  return Number.isFinite(value) ? Math.min(MAX_CANDIDATES, Math.max(1, Math.trunc(value))) : 1;
 }
 
 /**
@@ -248,18 +236,20 @@ export function createHintHandler(deps) {
         const configuredLocale = config.locale === "zh" || config.locale === "en" ? config.locale : undefined;
         const locale = parsed.request.locale ?? configuredLocale;
         const stream = createHintStream(res, now, config.maxHintChars, parsed.request.stream === true);
+        const candidates = candidateCountOf(config.candidateCount);
         let result;
         for (let attempt = 1; attempt <= HINT_ATTEMPTS; attempt += 1) {
           result = await requestHint(
             { ...llmSeams, prepareCall: llm.prepareCall.bind(llm) },
             {
               route,
-              system: systemInstruction(locale, workspace, config.maxHintChars, attempt),
+              system: systemInstruction(locale, workspace, config.maxHintChars, attempt, candidates),
               transcript,
               sessionId: parsed.request.sessionId,
               timeoutMs: config.timeoutMs,
               maxOutputTokens: config.maxOutputTokens,
               maxHintChars: config.maxHintChars,
+              maxCandidates: candidates,
               signal: disconnect.signal,
               onPartial: stream.partial,
             },
@@ -269,11 +259,11 @@ export function createHintHandler(deps) {
         }
         if (!result.ok) {
           if (result.reason !== "aborted") logger.warn(`next-hint: no suggestion (${result.reason})`);
-          if (stream.started) { stream.final(""); res.end(); return; }
+          if (stream.started) { stream.final("", []); res.end(); return; }
           return end(res, 204, result.reason);
         }
-        if (stream.started) { stream.final(result.hint); res.end(); return; }
-        return json(res, 200, { hint: result.hint });
+        if (stream.started) { stream.final(result.hint, result.hints); res.end(); return; }
+        return json(res, 200, { hint: result.hint, hints: result.hints });
       } finally {
         res.off?.("close", onClose);
         ledger.end(parsed.request.sessionId, now());

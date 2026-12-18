@@ -23,20 +23,51 @@ const WHITESPACE_RUN = /\s+/gu;
 const NOTHING_TO_SUGGEST = /^(?:none|n\/a|无|没有)$/iu;
 
 /**
+ * Reduce one raw output line to a sendable hint.
+ * @param {string} line - one line of model text, possibly decorated.
+ * @param {number} maxChars - hard cap in Unicode code points.
+ * @returns {string} the cleaned line, or an empty string when nothing usable is left.
+ */
+function cleanLine(line, maxChars) {
+  const stripped = line.trim().replace(LEADING_BULLET, "").replace(WRAPPING, "").replace(WHITESPACE_RUN, " ").trim();
+  if (stripped === "" || NOTHING_TO_SUGGEST.test(stripped)) return "";
+  const codePoints = Array.from(stripped);
+  const limit = Math.max(1, Math.trunc(maxChars));
+  if (codePoints.length > RUNAWAY_CODE_POINTS) return "";
+  return codePoints.length <= limit ? stripped : codePoints.slice(0, limit).join("").trimEnd();
+}
+
+/**
+ * Reduce raw model output to a bounded list of distinct sendable hints.
+ * @param {string} raw - model text, possibly multi-line or decorated.
+ * @param {number} maxChars - hard cap in Unicode code points per hint.
+ * @param {number} [maxCandidates] - largest number of candidates to return.
+ * @returns {string[]} cleaned candidates in output order.
+ */
+export function cleanHints(raw, maxChars, maxCandidates = 1) {
+  if (typeof raw !== "string") return [];
+  const cap = Number.isFinite(maxCandidates) ? Math.max(0, Math.trunc(maxCandidates)) : 1;
+  if (cap === 0) return [];
+  const hints = [];
+  const seen = new Set();
+  for (const line of raw.split(/\r?\n/u)) {
+    const hint = cleanLine(line, maxChars);
+    if (hint === "" || seen.has(hint)) continue;
+    seen.add(hint);
+    hints.push(hint);
+    if (hints.length >= cap) break;
+  }
+  return hints;
+}
+
+/**
  * Reduce raw model output to one sendable line.
  * @param {string} raw - model text, possibly multi-line or decorated.
  * @param {number} maxChars - hard cap in Unicode code points.
  * @returns {string} the hint, or an empty string when nothing usable is left.
  */
 export function cleanHint(raw, maxChars) {
-  if (typeof raw !== "string") return "";
-  const firstLine = raw.split(/\r?\n/u).map((line) => line.trim()).find((line) => line.length > 0) ?? "";
-  const stripped = firstLine.replace(LEADING_BULLET, "").replace(WRAPPING, "").replace(WHITESPACE_RUN, " ").trim();
-  if (stripped === "" || NOTHING_TO_SUGGEST.test(stripped)) return "";
-  const codePoints = Array.from(stripped);
-  const limit = Math.max(1, Math.trunc(maxChars));
-  if (codePoints.length > RUNAWAY_CODE_POINTS) return "";
-  return codePoints.length <= limit ? stripped : codePoints.slice(0, limit).join("").trimEnd();
+  return cleanHints(raw, maxChars, 1)[0] ?? "";
 }
 
 /**
@@ -68,6 +99,7 @@ function leastEffort(controls, model) {
  * @property {number} timeoutMs
  * @property {number} maxOutputTokens
  * @property {number} maxHintChars
+ * @property {number} [maxCandidates] - how many candidates to return (default 1).
  * @property {AbortSignal} [signal]
  * @property {(text: string) => void} [onPartial] - best-effort progress while the stream assembles.
  */
@@ -76,7 +108,7 @@ function leastEffort(controls, model) {
  * Run one hint request. Never throws: every failure becomes a reason code.
  * @param {GenerateDeps} deps
  * @param {GenerateOptions} options
- * @returns {Promise<{ ok: true, hint: string } | { ok: false, reason: string }>}
+ * @returns {Promise<{ ok: true, hint: string, hints: string[] } | { ok: false, reason: string }>}
  */
 export async function requestHint(deps, options) {
   const { prepareCall, createUserMessage, BlockAssembler, deadline } = deps;
@@ -117,9 +149,10 @@ export async function requestHint(deps, options) {
     // A max-tokens cut still carries the first line; a tool call or an error
     // finishes without one, and those stay refused.
     if (kind !== "stop" && kind !== "max-tokens") return { ok: false, reason: `finish-${kind}` };
-    const hint = cleanHint(textOf(), options.maxHintChars);
-    if (hint === "") return { ok: false, reason: kind === "stop" ? "empty" : `finish-${kind}` };
-    return { ok: true, hint };
+    const maxCandidates = Number.isFinite(options.maxCandidates) ? Math.trunc(options.maxCandidates) : 1;
+    const hints = cleanHints(textOf(), options.maxHintChars, maxCandidates);
+    if (hints.length === 0) return { ok: false, reason: kind === "stop" ? "empty" : `finish-${kind}` };
+    return { ok: true, hint: hints[0], hints };
   } catch (error) {
     const code = typeof error === "object" && error !== null ? /** @type {any} */ (error).code : undefined;
     if (typeof code === "string" && code !== "") return { ok: false, reason: code };

@@ -1,5 +1,7 @@
 /**
- * Chunked NDJSON carrier for a streaming hint: one {"hint":"..."} line per update.
+ * Chunked NDJSON carrier for a streaming hint: partial lines stay
+ * {"hint":"..."} for the growing first candidate, and the final line carries
+ * {"hint":"...","hints":[...]} ({"hint":"","hints":[]} clears).
  * State only; the route owns the response and decides when to end it.
  * @module dsh-next-hint/stream
  */
@@ -25,32 +27,44 @@ export function createHintStream(res, now, maxChars, enabled) {
   let last = "";
   let at = 0;
 
-  function write(text, force) {
-    if (!enabled || res.writableEnded === true || res.destroyed === true) return;
-    if (text === last) return;
+  function canWrite() {
+    return enabled && res.writableEnded !== true && res.destroyed !== true;
+  }
+
+  function open() {
     if (!started) {
       res.writeHead(200, STREAM_HEADERS);
       started = true;
-    } else if (force !== true && now() - at < STREAM_THROTTLE_MS) {
-      return;
     }
-    last = text;
-    at = now();
-    res.write(JSON.stringify({ hint: text }) + "\n");
   }
 
   return {
     get started() {
       return started;
     },
-    /** Feed raw model text; only a cleaned, non-empty candidate is sent. */
+    /** Feed raw model text; only a cleaned, non-empty first candidate is sent. */
     partial(text) {
+      if (!canWrite()) return;
       const hint = cleanHint(text, maxChars);
-      if (hint !== "") write(hint, false);
+      if (hint === "" || hint === last) return;
+      if (!started) open();
+      else if (now() - at < STREAM_THROTTLE_MS) return;
+      last = hint;
+      at = now();
+      res.write(JSON.stringify({ hint }) + "\n");
     },
-    /** Final line; an empty string clears a partial that produced no usable answer. */
-    final(hint) {
-      write(hint, true);
+    /**
+     * Final line with the ordered candidates; an empty hint clears a partial
+     * that produced no usable answer.
+     * @param {string} hint - first candidate.
+     * @param {string[]} [hints] - all candidates; defaults to the single hint.
+     */
+    final(hint, hints) {
+      if (!canWrite()) return;
+      open();
+      const first = typeof hint === "string" ? hint : "";
+      const list = Array.isArray(hints) ? hints : first === "" ? [] : [first];
+      res.write(JSON.stringify({ hint: first, hints: list }) + "\n");
     },
   };
 }

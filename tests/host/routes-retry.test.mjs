@@ -98,15 +98,17 @@ function sequenceSeams(outputs) {
   };
 }
 
-function harness({ llm = countingLlm().llm, sequence = [], warnings = [] } = {}) {
+function harness({ llm = countingLlm().llm, sequence = [], warnings = [], config: overrides = {} } = {}) {
   const config = {
     enabled: true,
     maxTurns: 3,
-    maxInputBytes: 8000,
-    maxOutputTokens: 128,
+    maxInputBytes: 4000,
+    maxOutputTokens: 160,
     maxHintChars: 48,
+    candidateCount: 3,
     timeoutMs: 1000,
     perSessionCooldownMs: 0,
+    ...overrides,
   };
   const handler = createHintHandler({
     config,
@@ -130,10 +132,24 @@ test("a declined answer is retried once with a stricter instruction", async () =
   const { handler } = harness({ llm, sequence: [{ text: "   " }, { text: "next step" }] });
   const res = await call(handler);
   assert.equal(res.status, 200);
-  assert.deepEqual(JSON.parse(res.body), { hint: "next step" });
+  assert.deepEqual(JSON.parse(res.body), { hint: "next step", hints: ["next step"] });
   assert.equal(state.calls, 2, "one retry, no more");
   assert.doesNotMatch(state.systems[0], /previous reply/u);
   assert.match(state.systems[1], /previous reply was not a usable suggestion/u);
+});
+
+test("a retried answer can carry several candidates up to candidateCount", async () => {
+  const { llm, state } = countingLlm();
+  const { handler } = harness({
+    llm,
+    config: { candidateCount: 2 },
+    sequence: [{ text: "NONE" }, { text: "one\n- two\nthree" }],
+  });
+  const res = await call(handler);
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(res.body), { hint: "one", hints: ["one", "two"] });
+  assert.equal(state.calls, 2, "one retry, no more");
+  assert.match(state.systems[1], /2 different ready-to-send next messages/u);
 });
 
 test("a real failure is not retried", async () => {

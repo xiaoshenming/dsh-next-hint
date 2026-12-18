@@ -4,7 +4,6 @@ import { EventEmitter } from "node:events";
 import { createHintHandler, resolveRoute, systemInstruction, toSamples } from "../../plugin/routes.mjs";
 
 const ORIGIN = "http://127.0.0.1:1234";
-
 function fakeRequest({ method = "POST", body = {}, headers = {}, remoteAddress = "127.0.0.1" } = {}) {
   const req = new EventEmitter();
   req.method = method;
@@ -66,13 +65,9 @@ function fakeSeams({ text = "run the tests", finish = { kind: "stop" } } = {}) {
   return {
     createUserMessage: (input) => input,
     BlockAssembler: class {
-      constructor() {
-        this.finish = finish;
-      }
+      constructor() { this.finish = finish; }
       push() {}
-      blocks() {
-        return text === "" ? [] : [{ type: "text", text }];
-      }
+      blocks() { return text === "" ? [] : [{ type: "text", text }]; }
     },
     deadline: () => ({ signal: new AbortController().signal, [Symbol.dispose]() {} }),
   };
@@ -90,6 +85,7 @@ function harness({ config = {}, session = fakeSession(), llm, text, finish, conn
     maxInputBytes: 8000,
     maxOutputTokens: 128,
     maxHintChars: 48,
+    candidateCount: 3,
     timeoutMs: 1000,
     perSessionCooldownMs: 0,
     ...config,
@@ -197,7 +193,7 @@ test("answers with the cleaned hint", async () => {
   const { handler } = harness();
   const res = await call(handler, { body: { sessionId: "s1" } });
   assert.equal(res.status, 200);
-  assert.deepEqual(JSON.parse(res.body), { hint: "run the tests" });
+  assert.deepEqual(JSON.parse(res.body), { hint: "run the tests", hints: ["run the tests"] });
 });
 
 test("a requested stream answers with NDJSON hint lines", async () => {
@@ -205,7 +201,7 @@ test("a requested stream answers with NDJSON hint lines", async () => {
   const res = await call(handler, { body: { sessionId: "s1", stream: true } });
   assert.equal(res.status, 200);
   const lines = res.chunks.join("").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(lines, [{ hint: "run the tests" }]);
+  assert.deepEqual(lines, [{ hint: "run the tests" }, { hint: "run the tests", hints: ["run the tests"] }]);
   assert.equal(res.ended, true);
 });
 
@@ -292,9 +288,13 @@ test("the configured locale applies when the request does not pick one", async (
   assert.match(seen, /English/u);
 });
 
-test("system instruction names the language and the budget", () => {
+test("system instruction names the language, the budget, and the candidate count", () => {
   assert.match(systemInstruction("zh", "", 40), /Simplified Chinese/u);
   assert.match(systemInstruction("en", "/w", 40), /English/u);
   assert.match(systemInstruction(undefined, "", 40), /language of the conversation/u);
   assert.match(systemInstruction(undefined, "/w", 40), /workspace is \/w/u);
+  assert.match(systemInstruction("en", "", 40), /Write the single most useful next message/u, "one candidate keeps the single wording");
+  assert.match(systemInstruction("en", "", 40, 1, 3), /3 different ready-to-send next messages/u);
+  assert.match(systemInstruction("en", "", 40, 1, 3), /one per line, most useful first/u);
+  assert.match(systemInstruction("en", "", 40, 1, 3), /no numbering, no quotes, no markdown/u);
 });
