@@ -11,7 +11,7 @@
  * @returns {{ provider?: string, model?: string }}
  */
 export function resolveRoute(session, config) {
-  if (config.provider !== undefined && config.model !== undefined) {
+  if (typeof config.provider === "string" && config.provider !== "" && typeof config.model === "string" && config.model !== "") {
     return { provider: config.provider, model: config.model };
   }
   let context;

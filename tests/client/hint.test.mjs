@@ -28,7 +28,7 @@ async function loadBundle() {
 test("the bundle registers one factory with the expected id", async () => {
   const { spec, mod } = await loadBundle();
   assert.equal(spec.id, "dsh-next-hint");
-  assert.deepEqual(mod.inject, ["slots", "sessions", "locale"]);
+  assert.deepEqual(mod.inject, ["slots", "sessions", "locale", "configForms"]);
   assert.equal(typeof mod.apply, "function");
 });
 

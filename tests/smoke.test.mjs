@@ -101,6 +101,7 @@ test("documentation set is present", () => {
     "docs/adr/0006-official-placeholder-slot.md",
     "docs/adr/0007-multi-candidate-hints.md",
     "docs/adr/0008-auxiliary-model-task.md",
+    "docs/adr/0009-settings-form.md",
     "skills/dsh-next-hint-update/SKILL.md",
   ]) assert.ok(existsSync(path.join(root, rel)), rel + " is missing");
 });

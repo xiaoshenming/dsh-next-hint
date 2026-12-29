@@ -25,18 +25,20 @@ async function loadSchemastery() {
 
 try {
   const z = await loadSchemastery();
+  // Every field is volatile so the Plugin Manager's settings form edits them live
+  // (cordis passes Volatile<T> references; resolveConfig reads them through current()).
   Config = z.object({
-    enabled: z.boolean().default(true),
-    provider: z.string(),
-    model: z.string(),
-    locale: z.union([z.const("auto"), z.const("zh"), z.const("en")]).default("auto"),
-    maxTurns: z.number().step(1).min(1).max(8).default(3),
-    maxInputBytes: z.number().step(1).min(512).max(65536).default(4000),
-    maxOutputTokens: z.number().step(1).min(32).max(1024).default(160),
-    maxHintChars: z.number().step(1).min(8).max(200).default(48),
-    candidateCount: z.number().step(1).min(1).max(3).default(3),
-    timeoutMs: z.number().step(1).min(1000).max(60000).default(15000),
-    perSessionCooldownMs: z.number().step(1).min(0).max(600000).default(0),
+    enabled: z.boolean().default(true).volatile(),
+    provider: z.string().volatile(),
+    model: z.string().volatile(),
+    locale: z.union([z.const("auto"), z.const("zh"), z.const("en")]).default("auto").volatile(),
+    maxTurns: z.number().step(1).min(1).max(8).default(3).volatile(),
+    maxInputBytes: z.number().step(1).min(512).max(65536).default(4000).volatile(),
+    maxOutputTokens: z.number().step(1).min(32).max(1024).default(160).volatile(),
+    maxHintChars: z.number().step(1).min(8).max(200).default(48).volatile(),
+    candidateCount: z.number().step(1).min(1).max(3).default(3).volatile(),
+    timeoutMs: z.number().step(1).min(1000).max(60000).default(15000).volatile(),
+    perSessionCooldownMs: z.number().step(1).min(0).max(600000).default(0).volatile(),
   });
 } catch {
   Config = undefined;
@@ -65,15 +67,33 @@ function deepFreeze(value) {
  * @param {any} config - loader-supplied configuration.
  * @returns {any} the resolved configuration.
  */
+/** Read a cordis volatile reference (`{ get() }`) or a plain value. */
+function current(value) {
+  return value !== null && typeof value === "object" && typeof value.get === "function" ? value.get() : value;
+}
+
+/**
+ * Validate configuration the schema cannot express and fill absent defaults.
+ * Volatile references become live getters, so edits apply without a reload.
+ * @param {any} config - loader-supplied configuration.
+ * @returns {any} the resolved configuration.
+ */
 export function resolveConfig(config) {
   const source = config ?? {};
-  const hasProvider = typeof source.provider === "string" && source.provider !== "";
-  const hasModel = typeof source.model === "string" && source.model !== "";
+  const values = {};
+  for (const [key, raw] of Object.entries(source)) values[key] = current(raw);
+  const hasProvider = typeof values.provider === "string" && values.provider !== "";
+  const hasModel = typeof values.model === "string" && values.model !== "";
   if (hasProvider !== hasModel) {
     throw new Error("next-hint: provider and model must be configured together");
   }
   const resolved = { ...DEFAULTS };
-  for (const [key, value] of Object.entries(source)) if (value !== undefined) resolved[key] = value;
+  for (const [key, value] of Object.entries(values)) if (value !== undefined) resolved[key] = value;
+  for (const [key, raw] of Object.entries(source)) {
+    if (raw !== null && typeof raw === "object" && typeof raw.get === "function") {
+      Object.defineProperty(resolved, key, { get: () => current(raw), enumerable: true, configurable: true });
+    }
+  }
   return resolved;
 }
 
