@@ -4,8 +4,11 @@
 #              then update it from the same page.
 # CLI:         dsh plugin --profile desktop add "github:<owner>/dsh-next-hint#main"
 #
-# Host half    (exports ".")        — walking skeleton, see docs/TASKS.md phase 2.
-# Browser half (exports "./client") — walking skeleton, see docs/TASKS.md phase 2.
+# Host half    (exports ".")        — POST /api/next-hint, see docs/ARCHITECTURE.md.
+# Browser half (exports "./client") — composer ghost + cycling, see docs/ARCHITECTURE.md.
+# Auxiliary model preference row   — per-task model/effort on the bundle's Settings tab (DSH >= 0.4.0).
 - insert:
     - id: next-hint
       name: dsh-next-hint
+    - id: auxiliary-model-next-hint
+      name: '@deepseek-ai/dsh-auxiliary-model/slot'

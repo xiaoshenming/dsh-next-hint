@@ -100,6 +100,8 @@ function leastEffort(controls, model) {
  * @property {number} maxOutputTokens
  * @property {number} maxHintChars
  * @property {number} [maxCandidates] - how many candidates to return (default 1).
+ * @property {Function} [configure] - effort policy from the auxiliary-model slot;
+ *   omitted falls back to the cheapest reasoning level.
  * @property {AbortSignal} [signal]
  * @property {(text: string) => void} [onPartial] - best-effort progress while the stream assembles.
  */
@@ -116,7 +118,8 @@ export async function requestHint(deps, options) {
   let budget;
   try {
     budget = deadline(options.signal, options.timeoutMs, "NEXT_HINT_TIMEOUT");
-    const call = await prepareCall({ ...options.route, maxTokens: options.maxOutputTokens }, budget.signal, leastEffort);
+    const configure = typeof options.configure === "function" ? options.configure : leastEffort;
+    const call = await prepareCall({ ...options.route, maxTokens: options.maxOutputTokens }, budget.signal, configure);
     const messages = [
       createUserMessage({
         content: [{ type: "text", text: options.transcript }],

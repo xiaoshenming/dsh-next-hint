@@ -146,6 +146,12 @@ test("requestHint asks for the cheapest reasoning level", async () => {
   assert.deepEqual(noEfforts.configured[0], { kept: true }, "a model without effort levels is left alone");
 });
 
+test("requestHint uses an explicit configure function instead of the cheapest effort", async () => {
+  const custom = fakes({ model: { reasoning: { efforts: [{ id: "minimal" }, { id: "high" }] } } });
+  await requestHint(custom.deps, { ...base, configure: (controls) => ({ ...controls, reasoningEffort: "high" }) });
+  assert.deepEqual(custom.configured[0], { kept: true, reasoningEffort: "high" });
+});
+
 test("requestHint keeps usable lines from a truncated finish", async () => {
   const truncated = fakes({ finish: { kind: "max-tokens" }, blocks: [{ type: "text", text: "run the tests" }] });
   assert.deepEqual(await requestHint(truncated.deps, base), { ok: true, hint: "run the tests", hints: ["run the tests"] });

@@ -10,9 +10,11 @@ import { MAX_BODY_BYTES, MAX_CANDIDATES, ROUTE_PATH, parseHintRequest } from "..
 import { buildTranscript } from "../src/context.mjs";
 import { requestHint } from "../src/generate.mjs";
 import { systemInstruction } from "../src/instruction.mjs";
+import { resolveHintCall } from "../src/route.mjs";
 import { createLedger } from "../src/trigger.mjs";
 import { createHintStream } from "../src/stream.mjs";
 
+export { resolveRoute } from "../src/route.mjs";
 export { systemInstruction };
 
 /** IPv4 loopback and its IPv4-mapped IPv6 form. */
@@ -130,24 +132,6 @@ export function toSamples(messages) {
   return messages.map((message) => ({ role: roleOf(message), text: textOf(message) }));
 }
 
-/**
- * Route the auxiliary call the same way the session's last request went.
- * @param {any} session
- * @param {{ provider?: string, model?: string }} config
- * @returns {Record<string, unknown>}
- */
-export function resolveRoute(session, config) {
-  if (config.provider !== undefined && config.model !== undefined) {
-    return { provider: config.provider, model: config.model };
-  }
-  let context;
-  try { context = session?.requestContext?.(); } catch { return {}; }
-  if (typeof context?.provider === "string" && typeof context?.model === "string") {
-    return { provider: context.provider, model: context.model };
-  }
-  return {};
-}
-
 /** One retry when the model declines, so a single refusal cannot swallow the turn. */
 const HINT_ATTEMPTS = 2;
 
@@ -169,12 +153,13 @@ function candidateCountOf(value) {
  * @param {any} [deps.connection] - host `ctx.connection`; owner admission when present.
  * @param {any} deps.llm - host `ctx.llm`.
  * @param {any} deps.llmSeams - `{ createUserMessage, BlockAssembler, deadline }`.
+ * @param {any} [deps.hintSlot] - aux-model task slot (`resolve(primary, signal)`), DSH >= 0.4.0.
  * @param {any} deps.logger - host logger.
  * @param {() => number} [deps.now]
  * @returns {(req: any, res: any) => Promise<void>}
  */
 export function createHintHandler(deps) {
-  const { config, sessions, webServer, connection, llm, llmSeams, logger } = deps;
+  const { config, sessions, webServer, connection, llm, llmSeams, hintSlot, logger } = deps;
   const now = deps.now ?? Date.now;
   const ledger = createLedger();
 
@@ -231,7 +216,8 @@ export function createHintHandler(deps) {
         });
         if (transcript.trim() === "") return end(res, 204, "no-context");
 
-        const route = resolveRoute(session, config);
+        const callSignal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(config.timeoutMs)]);
+        const { route, configure } = await resolveHintCall(session, config, hintSlot, callSignal);
         const workspace = typeof session.cwd === "string" ? session.cwd : "";
         const configuredLocale = config.locale === "zh" || config.locale === "en" ? config.locale : undefined;
         const locale = parsed.request.locale ?? configuredLocale;
@@ -250,6 +236,7 @@ export function createHintHandler(deps) {
               maxOutputTokens: config.maxOutputTokens,
               maxHintChars: config.maxHintChars,
               maxCandidates: candidates,
+              configure,
               signal: disconnect.signal,
               onPartial: stream.partial,
             },

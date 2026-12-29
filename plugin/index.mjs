@@ -120,6 +120,32 @@ async function loadLlmSeams() {
 }
 
 /**
+ * Declare the hint task with DSH 0.4's auxiliary-model service, when present.
+ * The bound slot picks the model and reasoning effort from the task's
+ * `auxiliary-model-next-hint` preference row, or follows the conversation.
+ * @param {any} ctx
+ * @returns {Promise<any>} the slot, or undefined on an older host.
+ */
+async function loadHintSlot(ctx) {
+  try {
+    const mod = await import("@deepseek-ai/dsh-auxiliary-model");
+    const AuxiliaryModel = mod.AuxiliaryModel ?? mod.default;
+    if (typeof AuxiliaryModel?.bindSlot !== "function") return undefined;
+    return AuxiliaryModel.bindSlot(ctx, {
+      id: "next-hint",
+      label: { en: "Next hint", zh: "下一句建议" },
+      defaultModel: "primary",
+      defaultEffort: "lowest",
+    });
+  } catch (error) {
+    ctx.logger.warn(
+      `next-hint: auxiliary model task unavailable (${error instanceof Error ? error.message : String(error)}); using the conversation model`,
+    );
+    return undefined;
+  }
+}
+
+/**
  * Claim the route once the seams are known.
  * @param {any} ctx
  * @param {any} resolved
@@ -130,6 +156,7 @@ async function boot(ctx, resolved) {
     ctx.logger.warn("next-hint: @deepseek-ai/dsh-llm is unavailable; hints stay off");
     return;
   }
+  const hintSlot = await loadHintSlot(ctx);
   ctx.effect(
     () =>
       registerHintRoute(ctx, {
@@ -137,6 +164,7 @@ async function boot(ctx, resolved) {
         sessions: ctx.sessions,
         llm: ctx.llm,
         llmSeams,
+        hintSlot,
         logger: ctx.logger,
       }),
     "next-hint: hint route",

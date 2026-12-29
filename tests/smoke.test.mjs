@@ -14,7 +14,7 @@ test("manifest declares a dual-face dsh plugin", () => {
   assert.equal(pkg.dsh.bundle.patch, "./cordis.patch.yml");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.ok(Array.isArray(pkg.dsh.client.inject), "client.inject must be an array");
-  assert.ok(typeof pkg.dsh.engines.dsh === "string", "minimum dsh version is declared");
+  assert.equal(pkg.dsh.engines.dsh, ">=0.4.0-rc.1", "the auxiliary-model task needs DSH 0.4");
 });
 
 test("every path the manifest points at exists", () => {
@@ -30,11 +30,13 @@ test("every path the manifest points at exists", () => {
   for (const rel of paths) assert.ok(existsSync(path.join(root, rel)), rel + " is missing");
 });
 
-test("bundle patch inserts the plugin exactly once", () => {
+test("bundle patch inserts the plugin row and its auxiliary-model preference row", () => {
   const patch = readFileSync(path.join(root, pkg.dsh.bundle.patch), "utf8");
   assert.equal(patch.match(/- id: next-hint\b/g)?.length ?? 0, 1);
-  assert.equal(patch.match(/- id: (\w+)/g)?.length ?? 0, 1);
+  assert.equal(patch.match(/- id: auxiliary-model-next-hint\b/g)?.length ?? 0, 1);
+  assert.equal(patch.match(/- id: /g)?.length ?? 0, 2);
   assert.match(patch, /name: dsh-next-hint/);
+  assert.match(patch, /name: '@deepseek-ai\/dsh-auxiliary-model\/slot'/);
 });
 
 test("host half keeps the host plugin shape", () => {
@@ -98,6 +100,7 @@ test("documentation set is present", () => {
     "docs/adr/0005-rendering-seams.md",
     "docs/adr/0006-official-placeholder-slot.md",
     "docs/adr/0007-multi-candidate-hints.md",
+    "docs/adr/0008-auxiliary-model-task.md",
     "skills/dsh-next-hint-update/SKILL.md",
   ]) assert.ok(existsSync(path.join(root, rel)), rel + " is missing");
 });
