@@ -3,6 +3,39 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- **Settings form on the plugin's Settings tab (TASKS S-13).** Every `Config` key is declared `.volatile()`
+  and the browser half registers a `plugins.bundle.settings` panel (id `next-hint`) that reads and writes
+  the `next-hint` settings namespace through `ctx.configForms`: enabled switch, locale select,
+  `candidateCount`, `maxTurns`, `maxInputBytes`, `maxOutputTokens`, `maxHintChars`, `timeoutMs`,
+  `perSessionCooldownMs`, and one `provider/model` primary-route override field (atomic `mutate` set/unset of
+  both keys; an incomplete pair is ignored). Read-only snapshots disable every control. Writes persist in the
+  profile's user layer and apply without a reload.
+- `resolveConfig` reads cordis volatile references (`{ get() }`) as live getters, so an edit made in the
+  settings form takes effect on the next hint request.
+
+### Changed
+
+- Hint instruction wording: automatic locale now says "the language of the user's most recent message"
+  plus an explicit "Always write in ..." line, and multi-candidate answers ask for "exactly N lines ...
+  never merge two suggestions into one line". A real-model run on a Chinese conversation returned English
+  hints for every candidate before this change.
+
+### Verified
+
+- Real-model end-to-end on an isolated DSH 0.4.0-rc.1 web host (headless Chrome + CDP, account credentials):
+  a settled turn streamed the hint into the composer (`shown:6` → 3 candidates), rendered `1/3` with
+  `Alt+↑↓ 换一条`, `Alt+Down` / `Alt+Up` cycled 1/3 → 2/3 → 3/3 → 2/3, `Tab` inserted the shown candidate
+  (`Verify all index links resolve to existing files`) into the draft and cleared the ghost; a direct
+  `POST /api/next-hint` returned `{ hint, hints: [3 candidates] }`.
+- Live settings write: changing `candidateCount` to 2 through the rendered form wrote
+  `config: { candidateCount: 2 }` into the isolated profile's `cordis.patch.yml` and survived a reload.
+- 122 tests green: `SettingsPanel` rendering/writes/read-only, `plugins.bundle.settings` registration,
+  volatile config live getters, route resolution through the auxiliary-model slot.
+
 ## [0.6.0] - 2026-12-29
 
 ### Added

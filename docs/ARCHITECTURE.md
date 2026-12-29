@@ -139,6 +139,11 @@ input.actions.insertText(text, span);             // 返回 true 才算成功
 > 2026-12-29（0.6.0 [AD-0008](adr/0008-auxiliary-model-task.md)）：模型与推理档改由 DSH 0.4 的官方
 > `auxiliary-model` 任务槽提供（任务 `next-hint`，偏好行 `auxiliary-model-next-hint`），在插件设置页 /
 > 设置 → 模型里自动出控件；`provider` / `model` 配置键仍可固定「主路由」。
+>
+> 2026-12-29（0.7.0，S-13）：所有 `Config` 字段改为 `.volatile()`；`resolveConfig` 把 `{ get() }` 引用变成
+> 活 getter（改配置即时生效）。浏览器半边注册 `plugins.bundle.settings` 面板（id `next-hint`，
+> `ctx.configForms.get("next-hint")`），渲染全部字段的读写控件（`provider/model` 合并为一个
+> `provider/model` 文本框，用 `mutate` 原子 set/unset 两键）。
 
 ## 9. 安全与隐私
 

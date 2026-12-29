@@ -77,9 +77,10 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 
 ## 配置
 
-由插件的 `Config` schema 声明，全部有默认值，不配也能用。
-DSH 还**不会**从 `Config` 自动生成表单，所以覆盖值写在 profile 配置层的插件行 `config` 里
-（[TASKS.md](docs/TASKS.md) S-13）。
+**设置页签（DSH >= 0.4.0）：** 打开 插件 → dsh-next-hint → 设置，即可在线修改下面每个键：
+总开关、语言、候选数、采样轮数、预算、超时、冷却，以及主路由覆盖（`provider` / `model` 合在一个
+`provider/model` 输入框）。改动写入 profile 用户层（`cordis.patch.yml`），无需重启即可生效。
+全部有默认值，不配也能用。
 
 **模型与推理档（DSH >= 0.4.0）：** 插件用官方 auxiliary-model 声明了任务 `next-hint`
 （偏好行 `auxiliary-model-next-hint`），所以插件页的设置页签与「设置 → 模型」会出现模型 / 推理档控件：

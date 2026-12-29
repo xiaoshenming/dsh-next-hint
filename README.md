@@ -85,9 +85,10 @@ with a single candidate the arrows are left alone.
 
 ## Configuration
 
-Declared by the plugin's `Config` schema; every key has a default, so nothing is required.
-DSH does **not** render a form from `Config` yet, so an override goes into the plugin row's
-`config` in your profile's configuration layer ([TASKS.md](docs/TASKS.md) S-13).
+**Settings tab (DSH >= 0.4.0):** open Plugins → dsh-next-hint → Settings to edit every key below live:
+enabled, locale, candidates, turns, budgets, timeout, cooldown, and the primary-route override
+(`provider` / `model` as one `provider/model` field). Values persist in your profile's user layer
+(`cordis.patch.yml`) and apply without a restart. Every key has a default, so nothing is required.
 
 **Model & reasoning effort (DSH >= 0.4.0):** the plugin declares the auxiliary-model task
 `next-hint` (preference row `auxiliary-model-next-hint`), so its bundle Settings tab and

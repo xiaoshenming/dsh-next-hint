@@ -53,3 +53,16 @@ pnpm add "link:D:/project/chap2/dsh-next-hint"
 | `sessions.binding(id).ctx` | 客户端 `sessions` 服务 | 拿不到 scope |
 | 宿主轮次结算事件 | 宿主 session 事件 | 建议不再触发 |
 | `webServer` 路由 | `dsh-session-surgeon` 已验证 | 路由 404 |
+
+## 6. npm 发布（0.7.0 起已备好）
+
+本机/CI 没有 npm 凭据时，`.github/workflows/publish.yml`（手动 `workflow_dispatch`）会检测不到 `secrets.NPM_TOKEN` 并**跳过**发布，不会把构建弄红。
+
+发布步骤（任一）：
+
+1. **GitHub Actions**：在 GitHub 仓库 Settings → Secrets and variables → Actions 添加 `NPM_TOKEN`（npmjs.com → Access Tokens，Automation 或 Granular 带 publish 权限），然后 Actions → Publish → Run workflow。
+2. **本机**：`npm login`（浏览器授权）后，在仓库根目录 `npm publish --access public`（先 `npm whoami` 确认是 `xiaoshenming`）。
+
+发布前可自查：`npm pack --dry-run`（确认 42 个文件、无 `private: true`、版本号与 tag 一致）；名字 `dsh-next-hint` 已在 npm 上确认为未占用（2026-12-29 查询返回 404）。
+
+不发 npm 也能分发：`npm pack` 生成的 `dsh-next-hint-<version>.tgz` 可挂到对应 GitHub Release（`gh release upload v<version> dsh-next-hint-<version>.tgz`），市场条目可用 `tarball:` 指向它。

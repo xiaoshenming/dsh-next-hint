@@ -447,6 +447,19 @@ chain 仍只按 `priority` 排序）、`conversation.composer.dock`、`captureIn
 描述与 `icon.svg` 生效）；打开 bundle 页有 `设置 / 概述 / 版本信息` 页签，设置页签的「模型」显示任务
 `下一句建议`、当前值 `使用主模型 · 默认`；组件列表里 `next-hint` 与 `auxiliary-model-next-hint` 均为「运行中」。
 
+### 4.13 0.7.0 真机闭环（2026-12-29，DSH 0.4.0-rc.1 + 真实模型）
+
+- 隔离 home `/tmp/nh-home-07`（web profile + link 本仓库 + 复制的账号凭据 + `agent-default-model` =
+  `deepseek-account/deepseek-flash`），无头 Chrome 通过 CDP 操作真实 Web GUI：
+  - 第一轮真实对话结束 → 灰字流式出现（`data-next-hint-state=shown:6`，随后长到整句；该次模型只给了 1 条，英文）；
+  - 第二轮停止后出现 3 条候选：`1/3` + `Alt+↑↓ 换一条`；`Alt+↓` → `2/3`、`Alt+↓` → `3/3`、`Alt+↑` → `2/3`；
+  - `Tab` 把当前候选 `Verify all index links resolve to existing files` 写进草稿并收起灰字；
+  - 页面内直接 `POST /api/next-hint` 返回 `{hint, hints:[3 条中文候选]}`；
+  - 插件页「设置」页签渲染出「建议设置」表单（开关 / 语言 / 7 个数字项 / 主路由覆盖）；把 `candidateCount`
+    改成 2 后，`/tmp/nh-home-07/profiles/web/cordis.patch.yml` 出现 `config: { candidateCount: 2 }`，重载后仍为 2。
+- 观察到的问题与处理：中文对话下模型两次给出英文建议 → 0.7.0 把自动语言措辞改为「用户最近一条消息的语言」并加
+  「Always write in …」行；多候选改为「exactly N lines / 不要合并」并要求。
+
 ## 5. 外部调研
 
 | 来源 | 采纳了什么 |
