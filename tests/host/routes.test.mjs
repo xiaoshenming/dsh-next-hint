@@ -291,7 +291,7 @@ test("the configured locale applies when the request does not pick one", async (
 test("system instruction names the language, the budget, and the candidate count", () => {
   assert.match(systemInstruction("zh", "", 40), /Simplified Chinese/u);
   assert.match(systemInstruction("en", "/w", 40), /English/u);
-  assert.match(systemInstruction(undefined, "", 40), /language of the conversation/u);
+  assert.match(systemInstruction(undefined, "", 40), /language of the user's most recent message/u);
   assert.match(systemInstruction(undefined, "/w", 40), /workspace is \/w/u);
   assert.match(systemInstruction("en", "", 40), /Write the single most useful next message/u, "one candidate keeps the single wording");
   assert.match(systemInstruction("en", "", 40, 1, 3), /3 different ready-to-send next messages/u);
