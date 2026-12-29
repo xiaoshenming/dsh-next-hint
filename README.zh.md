@@ -78,14 +78,18 @@ Tab 只在「没有别的候选菜单占用它」时生效 —— `/`、`@` 菜�
 ## 配置
 
 由插件的 `Config` schema 声明，全部有默认值，不配也能用。
-DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字段加 `.volatile()` 并注册
-`plugins.row.config` 页面），所以覆盖值写在 profile 配置层的插件行 `config` 里。
-设置页见 [TASKS.md](docs/TASKS.md) S-13。
+DSH 还**不会**从 `Config` 自动生成表单，所以覆盖值写在 profile 配置层的插件行 `config` 里
+（[TASKS.md](docs/TASKS.md) S-13）。
+
+**模型与推理档（DSH >= 0.4.0）：** 插件用官方 auxiliary-model 声明了任务 `next-hint`
+（偏好行 `auxiliary-model-next-hint`），所以插件页的设置页签与「设置 → 模型」会出现模型 / 推理档控件：
+跟随当前对话（默认）、跟随共享辅助模型，或固定某个提供方 / 模型。未指定时用对话模型的最低推理档；
+下面的 `provider` / `model` 用于固定「跟随对话」的主路由。任务解析失败时会退回会话路由，不会让灰字消失。
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `enabled` | `true` | 总开关 |
-| `provider` / `model` | 空 | 空 = 跟随会话最近一次请求的路由；要指定就两个一起给 |
+| `provider` / `model` | 空 | 固定主路由（任务选「跟随对话」时的模型）；要指定就两个一起给 |
 | `locale` | `auto` | 建议用哪种语言写 |
 | `maxTurns` | `3` | 采样最近几轮 |
 | `candidateCount` | `3` | 每次请求最多产出几条候选（1–3），`Alt+↑/↓` 循环 |
@@ -104,7 +108,7 @@ DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字
           └─ POST /api/next-hint  { sessionId }        ← 只发 id，不发原文
 宿主      loopback + 同源校验 → 单飞 + 冷却
           └─ ctx.sessions.get(id).deriveMessages()      ← 最近几轮文本
-          └─ ctx.llm.prepareCall(...)                   ← 一笔独立请求，最低推理档
+          └─ auxiliary-model 任务 `next-hint` → ctx.llm.prepareCall(...)   ← 任务模型，默认主模型 + 最低档
           └─ 200 { hint, hints } / 204（静默，带 x-next-hint-reason）
 浏览器  在输入框第一行画灰字 → Tab 采纳当前候选 → input.actions.captureInsertion() + insertText()
 ```
@@ -116,6 +120,9 @@ DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字
 - **一次请求-响应，没有 SSE、没有长连接、没有服务端缓存。** 取消就是 `AbortController.abort()`。
   开了 `stream` 时是一次请求 + 分块 NDJSON：宿主边收模型输出边写行（~90ms 节流），灰字在输入框里逐段变长，
   流结束落定整句；没有第二条连接、没有轮询。
+- **模型选择交给官方 auxiliary-model 任务。** DSH >= 0.4.0 上，提示任务用 `AuxiliaryModel.bindSlot` 声明，
+  每次请求经 `slot.resolve(primary, signal)` 取 `{ route, configure }`；解析失败退回会话路由与最低推理档，
+  任务配置出问题绝不会把灰字永久静音。
 - **全程走官方槽位。** 引擎挂在 `conversation.composer.dock` 的隐藏锚点上；灰字本身是
   composer 的 `conversation.input.placeholder` chain 槽的一个条目（`select(owner)` → `{ text, index, total }`），
   由 composer 自己在空输入框的占位区画出来。卸载时条目、监听器、在飞请求一起还回去。
@@ -142,13 +149,18 @@ DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字
 
 ## 兼容性
 
-- 要求 **DSH >= `0.3.0-rc.1`**：灰字走官方 `conversation.input.placeholder` chain 槽（AD-0006）。
+- 要求 **DSH >= `0.4.0-rc.1`**：灰字走官方 `conversation.input.placeholder` chain 槽（AD-0006），
+  模型 / 推理档走官方 `auxiliary-model` 任务槽（AD-0008）。
   宿主半边依赖 `ctx.llm` / `ctx.sessions` / `ctx.webServer.register` 与 webserver 传入的 Peer；
   浏览器半边依赖 `conversation.composer.dock`（引擎锚点）、输入框 facade、`[data-composer-composing]` 与那个 placeholder 槽。
-- 对已安装的 **`0.3.0-rc.4`** 做过发行版扫描（`app.asar`，2026-12-18）：本插件用到的接缝全在，
-  包括 `conversation.input.placeholder` chain 槽（改用 chain 真正读取的 `priority` 注册）与
-  Plugin Manager 元数据挂载点。并在隔离的 0.3.0-rc.4 web 宿主上实测（全新 home + link 安装）：
+  DSH 0.3.x 用户留在 0.5.0。
+- 对已安装的 **`0.4.0-rc.1`** 做过发行版扫描（`app.asar`，2026-12-29）：本插件用到的接缝全在，
+  包括 `conversation.input.placeholder` chain 槽（`priority` 排序）、Plugin Manager 元数据挂载点，
+  以及展示任务模型 / 推理档控件的 `auxiliary-model` 服务与 `plugins.bundle.settings` 槽。
+  并在隔离的 0.4.0-rc.1 web 宿主上实测（全新 home + link 安装）：
   无 cookie → 401；带 cookie GET → 405；带 cookie + 假 session → 404；空 sessionId → 400。
+  插件页实际渲染出 `下一句提示 v0.6.0`（图标、描述来自 locale），bundle 页的设置页签里出现
+  「模型 → 下一句建议（使用主模型 · 默认）」控件，两个组件行均为「运行中」。
 - Plugin Manager 展示：`locale/en.json` / `locale/zh.json` 提供标题与描述（bundle 详情页含
   `docs/preview.svg` 示意图），`icon.svg` 为图标。
 - 版本仍是 `0.x`：上游一旦改这些缝，灰字可能先坏 —— 槽位或锚点找不到时会安静地不出。
@@ -158,7 +170,7 @@ DSH 0.3.0-rc.4 还**不会**从 `Config` 自动生成表单（需要插件给字
 ## 开发
 
 ```bash
-node --test      # 106 条，只用 node:test，零运行时依赖
+node --test      # 116 条，只用 node:test，零运行时依赖
 ```
 
 纯逻辑在 `src/`（不 import cordis、不 import 官方包、不碰 DOM），接缝在 `plugin/`。

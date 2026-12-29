@@ -34,7 +34,9 @@
 3. 请求：`POST /api/next-hint`，body `{ sessionId, locale }`。**不传会话原文。**
 4. 取样（`src/context.mjs`，纯函数）：宿主按 `sessionId` 取最近 2-4 轮用户/助手文本 + 工作区名，裁到 `maxInputBytes`。
 5. 生成（`src/generate.mjs`）：一笔独立请求（system 要求每行一条可直接发送的话，最多 `candidateCount` 条，默认 3），
-   每条长度受 `maxHintChars`，超时 `timeoutMs`；路由默认跟随会话最近一次请求的 `{ provider, model }`。
+   每条长度受 `maxHintChars`，超时 `timeoutMs`。路由先经 `src/route.mjs` 的 `resolveHintCall`：DSH 0.4+ 由
+   `auxiliary-model` 任务槽 `next-hint` 解析（默认 `primary` + `lowest` 推理档；可在插件设置页改成共享辅助模型
+   或固定模型），槽不可用 / 抛错则退回会话最近一次请求的 `{ provider, model }` + 最低推理档。
    `cleanHints` 逐行清洗（去编号/引号、折空白、去重、截断、丢弃 NONE）。
 6. 响应：`200 { hint, hints }`（`hints[0] === hint`）/ `204`（没有建议）/ `4xx`（拒绝：来源不对、会话不存在）。
    带 `stream: true` 时改走分块 NDJSON：`src/generate.mjs` 每来一个 chunk 调 `onPartial`，
@@ -56,6 +58,7 @@
 | 来源校验 | loopback + 同源；`ctx.connection.admit(req)` 要求 `peer.principal.kind === "owner"`；`sessionId` 解析不到直接 400 |
 | 取样 | `ctx.sessions.get(id)` → 最近几轮文本；不落盘、不进日志 |
 | 预算守卫 | `maxInputBytes` / `maxOutputTokens` / `timeoutMs` / `perSessionCooldownMs` / 单会话并发 1 |
+| 辅助模型任务 | `AuxiliaryModel.bindSlot(ctx, { id: "next-hint", defaultModel: "primary", defaultEffort: "lowest" })`；`cordis.patch.yml` 的 `auxiliary-model-next-hint` 偏好行；`resolveHintCall` 调 `slot.resolve(primary, signal)` 取 `{ route, configure }` |
 | 降级 | 无路由 / 429 / 超时 / 输出不合规 → `204` + 一条 warn；不返回错误正文 |
 
 ## 4. 浏览器半边职责
@@ -132,6 +135,10 @@ input.actions.insertText(text, span);             // 返回 true 才算成功
 > 配置项以 `Config`（schemastery）声明，全部有默认值。**0.3.0-rc.4 的 Plugin Manager 不会从 schema 自动生成表单**：
 > 只有 `.volatile()` 字段会被 settings 服务投影，插件还需在客户端注册 `plugins.row.config` / `plugins.bundle.config`
 > （经 `ctx.configForms` 读写）—— 见 [RESEARCH.md](RESEARCH.md) 4.11。配置目前通过插件行的 profile 配置生效；设置页见 TASKS S-13。
+>
+> 2026-12-29（0.6.0 [AD-0008](adr/0008-auxiliary-model-task.md)）：模型与推理档改由 DSH 0.4 的官方
+> `auxiliary-model` 任务槽提供（任务 `next-hint`，偏好行 `auxiliary-model-next-hint`），在插件设置页 /
+> 设置 → 模型里自动出控件；`provider` / `model` 配置键仍可固定「主路由」。
 
 ## 9. 安全与隐私
 

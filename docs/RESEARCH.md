@@ -5,6 +5,7 @@
 > 复核：2026-12-14，本机已升到 **`0.3.0-rc.1`**；静态扫描 + 隔离 web 宿主实测见 `4.10，社区复扫见 `3.4。
 > 复核：2026-12-14 晚，本机升到 **`0.3.0-rc.2`**：接缝计数不变；隔离 web 宿主实测 405 / 404 / 401 同前。
 > 复核：2026-12-18，本机升到 **`0.3.0-rc.4`**：接缝扫描 + 隔离 web 宿主实测 + 元数据/设置/usage 新事实见 `4.11，社区与市场复扫见 `3.5。
+> 复核：2026-12-29，本机升到 **`0.4.0-rc.1`**：接缝全在 + `auxiliary-model` 新服务见 `4.12，社区/市场复扫见 `3.6。
 > 结论先行：**官方没有该功能，社区市场也没有该插件，但缝合点全开，且每一条都有可指认的出处。**
 
 ## 1. 本机环境事实
@@ -155,6 +156,17 @@ cookie 命中共享的 owner peer。**如果我们在 `admit` 之外再加一条
   描述加入多候选；GitHub Release `v0.5.0`；新增 `assets/icon-180.png`（storefront 要位图，`icon.svg` 只用于 DSH Plugin Manager）。
 - 社区回帖：`#12752`（官方扩展点 + 现有插件事实，不承诺路线图）、`#14703`（补充 0.5.0 多候选落地）、
   `#10397`（0.5.0 发布说明中英双语）；`#10769` / `#10053` 已有实质回复，不再补刀。
+
+### 3.6 2026-12-29 社区与市场复扫
+
+- 市场收录：`awesome-dsh-plugin`（dshmarket.com 目录）PR #24118 已合并；`zhu1090093659/dsh-community-plugins`
+  （dsh-market.com 创意工坊）PR #321 已合并，`manifest/plugins.json` 已出现 `dsh-next-hint`（rank 156）；
+  `2BingLing/dsh-market` issue #544 已收录并自动关闭；`libukai/awesome-deepseek-harness` PR #178 仍 OPEN（CLEAN）。
+- 新同类：`#15612 dsh-hints`（2026-12-14，输入框上方 1–3 条可点选 chip，挂 `conversation.input.dock`）、
+  `#16036 Ghost Text 幽灵补全`（2026-12-18，输入框预测下一句 + 写到一半 Tab 续写）。
+- 帖子暂无新回复（#10397 8 条均为我方；#12752 / #14703 各 2 条，含 12-18 回复）；仓库 0 issue / 0 PR。
+- DSH 发布：`0.3.0-rc.5`（12-23）、`0.4.0-alpha.1`（12-23）、`0.4.0-alpha.2`（12-26）、`0.4.0-alpha.3`（12-26）、
+  `0.4.0-rc.1`（12-26）；本机已升到 `0.4.0-rc.1`。
 
 ## 4. 已核实的缝合点（每条都能复查）
 
@@ -400,6 +412,40 @@ chain 注册选项是 `{ select, priority? }`。此前 `order: 50` 对 chain 是
 
 **键位**：`dsh-client-ui-conversation/src/client/input/editor/keymap.ts` 的方向键历史在 `event.altKey` 时直接返回 false；
 包里没有 `Alt+ArrowUp/Down` 绑定；只有 `/`、`@` 菜单打开时 `arbitrate` 会先消费方向键（与我们的 `menuOpen` 守卫一致）。
+
+### 4.12 复核（`0.4.0-rc.1`，2026-12-29）：接缝全在，新增 `auxiliary-model`
+
+> 复核方式：读已安装发行版 `app.asar`（`dsh/package.json` → `0.4.0-rc.1`）源码 + 隔离 web 宿主实测；未做真机 GUI 逐项验收。
+
+**接缝**：4.11 检查的每条在 rc.1 都还在 —— `conversation.input.placeholder`（chain / session / inline，
+chain 仍只按 `priority` 排序）、`conversation.composer.dock`、`captureInsertion()` / `insertText()`、
+`data-composer-composing` / `data-composer-placeholder`、`sessions.list` 快照 `byId[id].running`、`requestContext()`、
+`ctx.llm.prepareCall(config, signal, configure)` + `BlockAssembler` + `createUserMessage`、`webServer.register`
+第三参 `peer`、`ctx.locale.register(ns, { zh, en })`、`ctx.slots.register({ priority, select }, …)`、Plugin Manager
+`locale/*.json` 元数据与 `meta.detail`。
+
+**0.4 的破坏性变更与我们的关系**：
+- Cordis 关联服务键名 `.` → `:`（属性访问保持点号）：我们用 `ctx.llm` / `ctx.sessions` / `ctx.webServer` /
+  `ctx.locale` / `ctx.slots`，不受影响。
+- `ctx.on()` / `ctx.once()` 只收 `EventOptions` 对象：本插件没有 `ctx.on`。
+- `MessageSourceMap` 等类型合并改到 `@deepseek-ai/dsh-llm/types`：纯类型变更；运行时 `source: { kind: "dsh-next-hint" }` 不变。
+
+**新能力：`@deepseek-ai/dsh-auxiliary-model`（第三方任务可用）**
+- `AuxiliaryModel.bindSlot(ctx, { id, label, defaultModel, defaultEffort }, page = 'bundle')`：`rowId` 取
+  `ctx.fiber.entry.options.id`（我们的行是 `next-hint`）；返回 `{ resolve(primary, signal) → { route, configure } }`。
+- 第三方 bundle 在 patch 里加偏好行 `id: auxiliary-model-<task>`、`name: '@deepseek-ai/dsh-auxiliary-model/slot'`；
+  行插件 `dsh-auxiliary-model/src/slot.ts` 用 `registerPreference(<task>, () => ({ model, reasoningEffort }))` 提供活偏好。
+- UI 由 `dsh-client-ui-settings-models` 的 `PluginModels` 通过 `plugins.bundle.settings` 插槽自动渲染（按
+  `auxiliarySlots` 的 `rowId` 匹配启用中的行）；无 `Config` 表单也能出模型 / 推理档控件。
+- 解析失败 / 缺偏好行只 warn 并沿用声明默认（`defaultModel: 'primary'`、`defaultEffort: 'lowest'`）。
+→ 0.6.0 接入：任务 `next-hint` + 偏好行 `auxiliary-model-next-hint`（[AD-0008](../adr/0008-auxiliary-model-task.md)）。
+
+**隔离 web 宿主实测（`DSH_HOME=/tmp/nh-home-06`，link 安装本仓库 0.6.0）**：登录 303；无 cookie POST → 401；
+带 cookie GET → 405；带 cookie + 假 session → 404；空 sessionId → 400。
+
+**真 GUI（无头 Chrome + CDP，同一隔离宿主）**：插件页出现 `下一句提示 v0.6.0`（`locale/zh.json` 的标题、
+描述与 `icon.svg` 生效）；打开 bundle 页有 `设置 / 概述 / 版本信息` 页签，设置页签的「模型」显示任务
+`下一句建议`、当前值 `使用主模型 · 默认`；组件列表里 `next-hint` 与 `auxiliary-model-next-hint` 均为「运行中」。
 
 ## 5. 外部调研
 

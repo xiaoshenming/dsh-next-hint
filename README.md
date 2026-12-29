@@ -86,15 +86,20 @@ with a single candidate the arrows are left alone.
 ## Configuration
 
 Declared by the plugin's `Config` schema; every key has a default, so nothing is required.
-DSH 0.3.0-rc.4 does **not** render a form from `Config` yet (a plugin has to mark fields
-`.volatile()` and register a `plugins.row.config` page), so an override goes into the plugin
-row's `config` in your profile's configuration layer. A settings page is tracked in
-[TASKS.md](docs/TASKS.md) S-13.
+DSH does **not** render a form from `Config` yet, so an override goes into the plugin row's
+`config` in your profile's configuration layer ([TASKS.md](docs/TASKS.md) S-13).
+
+**Model & reasoning effort (DSH >= 0.4.0):** the plugin declares the auxiliary-model task
+`next-hint` (preference row `auxiliary-model-next-hint`), so its bundle Settings tab and
+Settings → Models offer the model and effort controls: follow the conversation (default),
+follow the shared auxiliary model, or pin a provider/model. Without an override it uses the
+conversation's model at the lowest reasoning effort; `provider` / `model` below pin the
+"conversation" route. If task resolution fails, the request falls back to the session route.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Master switch |
-| `provider` / `model` | empty | Empty follows the session's last route; set both or neither |
+| `provider` / `model` | empty | Pin the primary route (the task's "follow the conversation" choice); set both or neither |
 | `locale` | `auto` | Language of the suggestion |
 | `maxTurns` | `3` | Exchanges sampled |
 | `candidateCount` | `3` | Candidates per request (1–3); `Alt+↑/↓` cycles them |
@@ -114,7 +119,7 @@ browser   session.running true → false, draft empty
             └─ POST /api/next-hint  { sessionId }        ← id only, no transcript
 host      loopback + origin check → single flight + cooldown
             └─ ctx.sessions.get(id).deriveMessages()      ← recent turns
-            └─ ctx.llm.prepareCall(...)                   ← one decoupled call, cheapest effort
+            └─ auxiliary-model task `next-hint` → ctx.llm.prepareCall(...)   ← task model, default primary + lowest
             └─ 200 { hint, hints } / 204 (silent, with x-next-hint-reason)
 browser  paint the ghost on line one → Tab inserts the current candidate via captureInsertion() + insertText()
 ```
@@ -128,6 +133,10 @@ Deliberate choices:
   writes a cleaned line per chunk (~90ms throttle) and the ghost grows in place, settled by the final
   line — no second connection, no polling. No SSE, no long-lived connections, no server-side
   cache. Cancelling is `AbortController.abort()`.
+- **Model choices ride the official auxiliary-model task.** On DSH >= 0.4.0 the hint task is
+  declared with `AuxiliaryModel.bindSlot` and resolved through `slot.resolve(primary, signal)`
+  (`{ route, configure }`); a failing resolution falls back to the session route and the cheapest
+  effort, so a task configuration problem can never silence the hint.
 - **Official slots all the way down.** The engine hangs off a hidden anchor in
   `conversation.composer.dock`; the ghost itself is an entry in the composer's
   `conversation.input.placeholder` chain slot (`select(owner)` → `{ text, index, total }`), so the
@@ -163,17 +172,21 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
 
 ## Compatibility
 
-- Requires **DSH >= `0.3.0-rc.1`**: the ghost renders through the official
-  `conversation.input.placeholder` chain slot (AD-0006). The host half needs `ctx.llm`,
+- Requires **DSH >= `0.4.0-rc.1`**: the ghost renders through the official
+  `conversation.input.placeholder` chain slot (AD-0006), and model/effort selection uses the
+  official `auxiliary-model` task slot (AD-0008). The host half needs `ctx.llm`,
   `ctx.sessions`, `ctx.webServer.register` and the webserver's admitted Peer; the browser
   half needs `conversation.composer.dock` (engine anchor), the composer input facade,
-  `[data-composer-composing]` and that placeholder slot.
-- Verified against the installed **`0.3.0-rc.4`** build (`app.asar`, 2026-12-18): every seam
+  `[data-composer-composing]` and that placeholder slot. DSH 0.3.x users stay on 0.5.0.
+- Verified against the installed **`0.4.0-rc.1`** build (`app.asar`, 2026-12-29): every seam
   this plugin uses is present, including the `conversation.input.placeholder` chain slot
-  (registered with `priority`, which chain ordering actually reads) and the Plugin Manager
-  metadata hooks. Also exercised live on an isolated 0.3.0-rc.4 web host (fresh home, local
-  link install): no cookie -> 401, cookie + GET -> 405, cookie + bogus session -> 404,
-  empty session id -> 400.
+  (registered with `priority`, which chain ordering actually reads), the Plugin Manager
+  metadata hooks, and the `auxiliary-model` service / `plugins.bundle.settings` slot that
+  surface the task's model and effort controls. Also exercised live on an isolated
+  0.4.0-rc.1 web host (fresh home, local link install): no cookie -> 401, cookie + GET -> 405,
+  cookie + bogus session -> 404, empty session id -> 400. The Plugins page rendered the bundle
+  (`下一句提示 v0.6.0`, icon, description) and its Settings tab showed the Next hint
+  auxiliary-model task control (`使用主模型 · 默认`).
 - Plugin Manager listing: `locale/en.json` / `locale/zh.json` provide title and description
   (plus the bundle detail document with `docs/preview.svg`), and `icon.svg` is the icon.
 - Still `0.x`: if upstream moves those seams, the ghost breaks first — a missing slot or
@@ -185,7 +198,7 @@ Four same-kind plugins now exist, plus one complementary tool; **prefer one same
 ## Development
 
 ```bash
-node --test      # 106 tests, node:test only, zero runtime dependencies
+node --test      # 116 tests, node:test only, zero runtime dependencies
 ```
 
 Pure logic lives in `src/` (no cordis, no official packages, no DOM); seams live

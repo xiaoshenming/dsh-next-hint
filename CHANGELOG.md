@@ -3,6 +3,47 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: SemVer.
 
+## [0.6.0] - 2026-12-29
+
+### Added
+
+- **Official auxiliary-model task (DSH >= 0.4.0-rc.1).** The host binds task `next-hint` with
+  `AuxiliaryModel.bindSlot(...)` (`defaultModel: "primary"`, `defaultEffort: "lowest"`) and
+  `cordis.patch.yml` adds the `auxiliary-model-next-hint` preference row
+  (`@deepseek-ai/dsh-auxiliary-model/slot`). The plugin's Settings tab (and Settings → Models) now
+  offers the model and reasoning-effort controls for suggestion requests: follow the conversation
+  (default), follow the shared auxiliary model, or pin a provider/model, with an optional effort.
+  `src/route.mjs` (`resolveHintCall`) resolves through the slot and falls back to the previous
+  session/config route plus the cheapest effort if resolution fails. `requestHint` accepts the
+  slot's `configure`; without it the old `leastEffort` policy stays.
+- `src/route.mjs` houses `resolveRoute` (moved from `plugin/routes.mjs`, still re-exported there)
+  and the new `resolveHintCall`.
+
+### Changed
+
+- `dsh.engines.dsh` and the `@deepseek-ai/dsh-llm` peer dependency require `>=0.4.0-rc.1`;
+  `@deepseek-ai/dsh-auxiliary-model` is an optional peer. DSH 0.3.x users stay on 0.5.0.
+- The per-request route resolution runs against a combined `disconnect + timeout` signal and is
+  bounded by `timeoutMs`.
+
+### Verified
+
+- DSH 0.4.0-rc.1 (installed build): seam scan — placeholder chain slot (still `priority`-sorted),
+  dock, input facade, `[data-composer-composing]` / `[data-composer-placeholder]`,
+  `sessions.list` `byId[id].running`, `requestContext()`, `prepareCall(config, signal, configure)`,
+  `BlockAssembler` / `createUserMessage`, `webServer.register` peer, `locale.register` all present.
+  The 0.4 upgrade items (Cordis service-key `:` separator, `EventOptions`, `dsh-llm/types` message
+  source declarations) do not touch this plugin at runtime.
+- Live probe on an isolated DSH 0.4.0-rc.1 web host (fresh `DSH_HOME`, local link install):
+  login 303; POST without cookie -> 401; cookie + GET -> 405; cookie + bogus session -> 404;
+  cookie + empty session id -> 400.
+- 116 tests green: route resolution and fallback, handler use of the slot's route + configure,
+  explicit `configure` in `requestHint`, updated smoke assertions for the two-row patch and engines.
+- Live GUI check on the isolated 0.4.0-rc.1 host (headless Chrome): the Plugins page listed
+  `下一句提示 v0.6.0` from the exported locale, the bundle page showed `设置 / 概述 / 版本信息`, and
+  the Settings tab rendered the `下一句建议` auxiliary-model task with `使用主模型 · 默认`; both rows
+  (`next-hint`, `auxiliary-model-next-hint`) showed as running.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added

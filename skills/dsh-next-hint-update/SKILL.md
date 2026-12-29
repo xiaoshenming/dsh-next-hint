@@ -36,7 +36,8 @@ git rev-parse --short HEAD origin/main   # 推之前确认有没有落后
 2. `dsh-market.com/manifest/plugins.json` —— 看是否出现同类插件；有就做**差异对比**，写进 `docs/RESEARCH.md` `3。
 3. DSH 官方仓库的 Discussions / Releases —— 官方是否已经内置该能力（内置了就转成「迁移指南 + 停用计划」）。
 4. 用户自己的反馈渠道。
-5. 市场收录：`awesome-dsh-plugin/awesome-dsh-plugin`（`data/plugins/<owner>__<repo>.yml` 单文件 PR，位图 `icon:`）、
+5. DSH 0.4 起：模型 / 推理档走官方 `auxiliary-model` 任务（`AuxiliaryModel.bindSlot` + `cordis.patch.yml` 的 `auxiliary-model-<task>` 偏好行，`@deepseek-ai/dsh-auxiliary-model/slot`）；升级后确认插件页设置页签仍出现该任务的控件。
+6. 市场收录：`awesome-dsh-plugin/awesome-dsh-plugin`（`data/plugins/<owner>__<repo>.yml` 单文件 PR，位图 `icon:`）、
    `zhu1090093659/dsh-community-plugins`（`community.json` 按 id 升序插入，跑 `scripts/community-index.cjs` 校验）、
    `2BingLing/dsh-market`（issue 模板 `submit_plugin.md`）、`libukai/awesome-deepseek-harness`（中英 README 各一条）。
 

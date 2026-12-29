@@ -61,7 +61,7 @@
 | S-10 | refused insertion 后隐藏 stale ghost | Stijnus 1.2.2 | ✅ 0.1.5 |
 | S-11 | Esc 关闭 + 组合结束后重试 | Amir / Stijnus | ✅ Esc 0.2.0；中止后重试一次 0.3.1 |
 | S-12 | 切回会话恢复灰字（按会话缓存） | Amir 0.7.x | ✅ 0.2.0（按 sessionId 记忆；新一轮开始作废） |
-| S-13 | 设置页：`.volatile()` 字段 + `plugins.row.config`（key `dsh-next-hint#next-hint`）+ `ctx.configForms` 读写（0.3.0-rc.4 不自动生成 Config 表单，见 RESEARCH 4.11） | 三家 | ⬜ |
+| S-13 | 设置页：`.volatile()` 字段 + `plugins.row.config`（key `dsh-next-hint#next-hint`）+ `ctx.configForms` 读写（0.3.0-rc.4 不自动生成 Config 表单，见 RESEARCH 4.11）。0.6.0 已由官方 `auxiliary-model` 任务提供模型/推理档控件（S-23）；其余 Config 字段的表单仍待做 | 三家 | 🟡 |
 | S-14 | npm 发布 + 自定义市场索引 | Stijnus / jabingu | ⬜ |
 | S-15 | 多候选循环（Alt+↑/↓） | Stijnus 1.2.x / #14703 / #12752 | ✅ 0.5.0（一次调用最多 3 条，AD-0007） |
 | S-16 | 用量 / 费用统计 | jabingu 0.1.x | ⬜ |
@@ -71,6 +71,7 @@
 | S-20 | 0.3.0 鉴权迁移：用 webserver 传进来的 Peer | 0.3.0 实测 | ✅ 0.2.0 |
 | S-21 | 渐进式灰字：宿主流式 NDJSON + 客户端逐段更新 | 用户提问（Claude 渐进效果） | ✅ 0.4.0 |
 | S-22 | Plugin Manager 展示元数据：`locale` meta + `icon.svg` + `DETAIL`/`preview.svg` | DSH 0.3 官方插件文档（host-plugin / plugin-details / artwork） | ✅ 0.5.0 |
+| S-23 | 接入 DSH 0.4 `auxiliary-model` 任务（`next-hint` + `auxiliary-model-next-hint` 偏好行），插件设置页出模型/推理档控件 | DSH 0.4.0-rc.1 升级指南 auxiliary-models + `dsh-auxiliary-model` README / `plugins.bundle.settings` | ✅ 0.6.0（AD-0008） |
 
 ## 阶段 4 · 发布
 
